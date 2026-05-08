@@ -1,0 +1,109 @@
+
+======================================================================
+  N = 20 NODES  |  Alpha = 0.8  |  Priority-Weighted Demand/node = 60
+======================================================================
+
+----------------------------------------------------------------------
+  N=20, k=3  |  Placing 3 student models among 19 candidates
+----------------------------------------------------------------------
+
+    Teacher node: 17
+    Evaluating 19 candidate nodes for k=3 placements
+    Priority-weighted demand per node = 60
+    Cost formula: C = sum_u [ W_u * (alpha * d(u,student) + (1-alpha) * d(u,teacher)) ]
+
+    [Round 1]
+    Cost before this round: 10920.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 2     gain =    3360.0000               <-- SELECTED
+    Node 10    gain =    2736.0000               
+    Node 13    gain =    2736.0000               
+    Node 18    gain =    2640.0000               
+    Node 0     gain =    2448.0000               
+    => Node 2 placed. Cost reduced by 3360.0000
+    Cost after placing Node 2: 7560.00
+
+    [Round 2]
+    Cost before this round: 7560.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 5     gain =    1200.0000               <-- SELECTED
+    Node 6     gain =    1104.0000               
+    Node 11    gain =    1056.0000               
+    Node 12    gain =     960.0000               
+    Node 3     gain =     864.0000               
+    => Node 5 placed. Cost reduced by 1200.0000
+    Cost after placing Node 5: 6360.00
+
+    [Round 3]
+    Cost before this round: 6360.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 12    gain =     864.0000               <-- SELECTED
+    Node 6     gain =     816.0000               
+    Node 19    gain =     768.0000               
+    Node 3     gain =     672.0000               
+    Node 7     gain =     624.0000               
+    => Node 12 placed. Cost reduced by 864.0000
+    Cost after placing Node 12: 5496.00
+
+    >>> Final student nodes selected: [2, 5, 12]
+    >>> Final total expected cost   : 5496.00
+
+----------------------------------------------------------------------
+  N=20, k=6  |  Placing 6 student models among 19 candidates
+----------------------------------------------------------------------
+
+    Teacher node: 17
+    Evaluating 19 candidate nodes for k=6 placements
+    Priority-weighted demand per node = 60
+    Cost formula: C = sum_u [ W_u * (alpha * d(u,student) + (1-alpha) * d(u,teacher)) ]
+
+    [Round 1]
+    Cost before this round: 10920.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 2     gain =    3360.0000               <-- SELECTED
+    Node 10    gain =    2736.0000               
+    Node 13    gain =    2736.0000               
+    Node 18    gain =    2640.0000               
+    Node 0     gain =    2448.0000               
+    => Node 2 placed. Cost reduced by 3360.0000
+    Cost after placing Node 2: 7560.00
+
+    [Round 2]
+    Cost before this round: 7560.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 5     gain =    1200.0000               <-- SELECTED
+    Node 6     gain =    1104.0000               
+    Node 11    gain =    1056.0000               
+    Node 12    gain =     960.0000               
+    Node 3     gain =     864.0000               
+    => Node 5 placed. Cost reduced by 1200.0000
+    Cost after placing Node 5: 6360.00
+
+    [Round 3]
+    Cost before this round: 6360.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------
+    Node 12    gain =     864.0000               <-- SELECTED
+    Node 6     gain =     816.0000               
+    Node 19    gain =     768.0000               
+    Node 3     gain =     672.0000               
+    Node 7     gain =     624.0000               
+    => Node 12 placed. Cost reduced by 864.0000
+    Cost after placing Node 12: 5496.00
+
+    [Round 4]
+    Cost before this round: 5496.00
+    Top-5 candidates by priority-weighted gain (Wx * alpha * dist_reduction):
+    Node      Gain (cost reduction)    Selected?
+    -------------------------------------------------------

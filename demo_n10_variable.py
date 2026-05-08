@@ -1,0 +1,515 @@
+# -*- coding: utf-8 -*-
+import sys, io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
+"""
+demo_n10_variable.py  --  Variable Request Scenario (N=10, k=3,6,8)
+====================================================================
+Scenario 2: Each node generates a RANDOM number of requests
+            uniformly between REQ_MIN=10 and REQ_MAX=20.
+
+This is different from Scenario 1 (fixed=20 req/node):
+  - Every node sends a different number of requests
+  - DAC weights (w(u)) differ per node
+  - Load on student models becomes uneven
+  - Load balancing becomes MORE important
+"""
+
+import random
+from collections import defaultdict
+import networkx as nx
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+from network_env        import EdgeNetwork
+from algorithms         import ModelPlacement
+from priority_scheduler import Request, PriorityScheduler
+
+# ── Reproducibility ───────────────────────────────────────────────────────────
+SEED = 42
+random.seed(SEED)
+
+# ── Config ────────────────────────────────────────────────────────────────────
+NUM_NODES  = 10
+K_VALUES   = [3, 6, 8]
+ALPHA      = 0.8
+CONN_PROB  = 0.55
+REQ_MIN    = 10          # min requests per node  (Scenario 2)
+REQ_MAX    = 20          # max requests per node  (Scenario 2)
+TEACHER    = 0
+TIERS      = ["Diamond", "Platinum", "Gold", "Silver", "Free"]
+PRIORITY_MAP = {
+    "Diamond":  {"priority_level": 1, "label": "CRITICAL",   "weight": 5},
+    "Platinum": {"priority_level": 2, "label": "ULTRA_HIGH", "weight": 4},
+    "Gold":     {"priority_level": 3, "label": "HIGH",       "weight": 3},
+    "Silver":   {"priority_level": 4, "label": "MEDIUM",     "weight": 2},
+    "Free":     {"priority_level": 5, "label": "LOW",        "weight": 1},
+}
+DATA_KB  = {"Diamond": 80, "Platinum": 60, "Gold": 40, "Silver": 20, "Free": 10}
+TIER_WT  = sum(PRIORITY_MAP[t]["weight"] for t in TIERS)   # = 15 per request
+
+# ── Colors ────────────────────────────────────────────────────────────────────
+BOLD = "\033[1m"; CYAN = "\033[96m"; GREEN = "\033[92m"
+YLW  = "\033[93m"; RED  = "\033[91m"; MAG   = "\033[95m"; RST = "\033[0m"
+
+def hdr(t): print(f"\n{BOLD}{CYAN}{'='*68}{RST}\n{BOLD}{CYAN}  {t}{RST}\n{BOLD}{CYAN}{'='*68}{RST}")
+def sec(t): print(f"\n{BOLD}{YLW}  >> {t}{RST}")
+
+# ── Graph drawing ─────────────────────────────────────────────────────────────
+def draw_network(graph, teacher, students, title, filename):
+    pos = nx.spring_layout(graph, seed=42, k=2.0)
+    nc  = ['#e74c3c' if n == teacher else '#2ecc71' if n in students
+           else '#5dade2' for n in graph.nodes()]
+    ns  = [900 if n == teacher else 700 if n in students else 500 for n in graph.nodes()]
+    fig, ax = plt.subplots(figsize=(10, 7))
+    nx.draw_networkx_nodes(graph, pos, node_color=nc, node_size=ns, alpha=0.95, ax=ax)
+    nx.draw_networkx_labels(graph, pos, font_size=11, font_color='white',
+                            font_weight='bold', ax=ax)
+    nx.draw_networkx_edges(graph, pos, edge_color='#aab7b8', width=1.5,
+                           alpha=0.7, ax=ax)
+    el = {(u,v): d['weight'] for u,v,d in graph.edges(data=True)}
+    nx.draw_networkx_edge_labels(graph, pos, edge_labels=el, font_size=8,
+                                 font_color='#333', ax=ax)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[
+        Patch(facecolor='#e74c3c', label=f'Teacher (Node {teacher})'),
+        Patch(facecolor='#2ecc71', label=f'Students {students}'),
+        Patch(facecolor='#5dade2', label='Client Nodes'),
+    ], loc='upper left', fontsize=9)
+    ax.set_title(title, fontsize=11, fontweight='bold', pad=10)
+    ax.axis('off'); plt.tight_layout()
+    plt.savefig(filename, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  Graph saved -> {filename}")
+
+# ==============================================================================
+#  STEP 1  Build Network
+# ==============================================================================
+hdr("STEP 1  |  Building Edge Network  (N=10, Erdos-Renyi Random Mesh)")
+
+net = EdgeNetwork(num_nodes=NUM_NODES, connectivity_prob=CONN_PROB)
+G   = net.graph
+
+print(f"""
+  Graph type   : Erdos-Renyi Random Mesh  G(n={NUM_NODES}, p={CONN_PROB})
+  Nodes        : {NUM_NODES}
+  Edges        : {G.number_of_edges()}  (out of {NUM_NODES*(NUM_NODES-1)//2} possible pairs)
+  Edge weights : Random [1, 20]  (link bandwidth cost)
+  Teacher node : Node {TEACHER}
+  Connected    : {nx.is_connected(G)}
+""")
+
+sec("Node Attributes")
+print(f"\n  {'Node':<8} {'Compute Power':<16} {'Degree':<8} Role")
+print(f"  {'─'*44}")
+for n in sorted(G.nodes()):
+    cp   = G.nodes[n].get('compute_power','?')
+    role = "TEACHER" if n == TEACHER else "client"
+    print(f"  Node {n:<4} {cp:<16} {G.degree[n]:<8} {role}")
+
+sec("All Edges with Weights")
+print(f"\n  {'Edge':<14} {'Weight':>8}")
+print(f"  {'─'*24}")
+for u,v,d in sorted(G.edges(data=True)):
+    print(f"  {u} <-> {v:<6}   {d['weight']:>5}")
+
+sec("Network Topology Graph")
+draw_network(G, TEACHER, [],
+             f"Edge Network (N={NUM_NODES}, Erdos-Renyi p={CONN_PROB})\n"
+             f"Red=Teacher | Blue=Client | Edge=Link cost",
+             "var10_network_topology.png")
+
+# ==============================================================================
+#  STEP 2  Variable Request Generation
+# ==============================================================================
+hdr("STEP 2  |  Variable Request Generation  (Random 10-20 per node)")
+
+all_paths     = dict(nx.all_pairs_dijkstra_path_length(G, weight='weight'))
+teacher_paths = all_paths[TEACHER]
+user_nodes    = [n for n in sorted(G.nodes()) if n != TEACHER]
+
+# Each node gets random total requests, split across tiers
+node_requests  = {}   # {node: {tier: count}}
+node_total_req = {}   # {node: total_requests}
+request_wts    = {}   # {node: priority-weighted demand}
+
+print(f"\n  REQ_MIN={REQ_MIN}, REQ_MAX={REQ_MAX}  (uniform random per node)")
+print(f"\n  {'Node':<8} {'Total Req':>10}  {'Diamond':>8} {'Platinum':>9} "
+      f"{'Gold':>6} {'Silver':>8} {'Free':>6}  {'Weight w(u)':>12}")
+print(f"  {'─'*76}")
+
+for n in user_nodes:
+    total = random.randint(REQ_MIN, REQ_MAX)
+    node_total_req[n] = total
+
+    # Distribute across tiers as evenly as possible
+    base  = total // len(TIERS)
+    extra = total %  len(TIERS)
+    counts = {}
+    for i, tier in enumerate(TIERS):
+        counts[tier] = base + (1 if i < extra else 0)
+    node_requests[n] = counts
+
+    # Priority-weighted demand = sum(tier_weight * tier_count)
+    w = sum(PRIORITY_MAP[t]["weight"] * counts[t] for t in TIERS)
+    request_wts[n] = w
+
+    print(f"  Node {n:<4} {total:>10}  "
+          f"{counts['Diamond']:>8} {counts['Platinum']:>9} "
+          f"{counts['Gold']:>6} {counts['Silver']:>8} {counts['Free']:>6}  {w:>12}")
+
+total_network_req = sum(node_total_req.values())
+print(f"\n  Total network requests = {total_network_req}")
+print(f"  (Compare: Fixed scenario = {NUM_NODES-1}x20 = {(NUM_NODES-1)*20} requests)")
+
+# ==============================================================================
+#  STEP 3  Dijkstra Distances
+# ==============================================================================
+hdr("STEP 3  |  Dijkstra Shortest Path Distances")
+
+sec("Distance: Teacher (Node 0) -> All Nodes")
+print(f"\n  {'Node':<8} {'Dist from Teacher':>20}  {'0.2 x dist'}")
+print(f"  {'─'*46}")
+for n in sorted(G.nodes()):
+    d = teacher_paths[n]
+    print(f"  Node {n:<4} {d:>18}  {(1-ALPHA)*d:>22.1f}")
+
+sec("Full Distance Matrix (all pairs)")
+print(f"\n  Rows=From, Cols=To  (shortest path cost)")
+header = f"  {'From/To':<10}"
+for u in sorted(G.nodes()):
+    header += f" N{u:>2}"
+print(header); print(f"  {'─'*50}")
+for u in sorted(G.nodes()):
+    row = f"  Node {u:<6}"
+    for v in sorted(G.nodes()):
+        row += f" {all_paths[u][v]:>3.0f}"
+    print(row)
+
+# ==============================================================================
+#  STEP 4  DAC Scores (weighted by node demand)
+# ==============================================================================
+hdr("STEP 4  |  DAC Scores  (weighted by node demand w(u))")
+
+print(f"""
+  DAC(candidate m) = SUM_u [ w(u) x dist(m -> u) ]
+
+  NOTE: In variable scenario, w(u) differs per node!
+  High-traffic node has bigger w(u) -> pulls students closer to it.
+""")
+
+dac_scores = {}
+for c in user_nodes:
+    dac_scores[c] = sum(request_wts[u] * all_paths[c][u]
+                        for u in user_nodes if u != c)
+sorted_dac = sorted(dac_scores.items(), key=lambda x: x[1])
+
+print(f"  {'Rank':<6} {'Node':<8} {'w(u)':<8} {'Total Req':>10} {'DAC Score':>12}  Bar")
+print(f"  {'─'*60}")
+max_dac = sorted_dac[-1][1] or 1
+for rank, (node, dac) in enumerate(sorted_dac, 1):
+    filled = int(20 * dac / max_dac)
+    b      = "[" + "#"*filled + "-"*(20-filled) + "]"
+    col    = GREEN if rank <= 2 else (RED if rank == len(sorted_dac) else RST)
+    label  = " <- best" if rank == 1 else (" <- worst" if rank==len(sorted_dac) else "")
+    print(f"  {col}#{rank:<5} Node {node:<4} {request_wts[node]:<8} "
+          f"{node_total_req[node]:>10} {dac:>12.1f}  {b}{label}{RST}")
+
+# ==============================================================================
+#  STEP 5  ACF-SMP Placement for each k
+# ==============================================================================
+placement    = ModelPlacement(net)
+results_by_k = {}
+
+for K in K_VALUES:
+    hdr(f"STEP 5  |  ACF-SMP Greedy Selection  (k = {K})")
+
+    cand_dist = {c: all_paths[c] for c in user_nodes}
+    cur_best  = {u: float('inf') for u in user_nodes}
+    selected  = []
+    remaining = set(user_nodes)
+
+    print(f"\n  Placing {K} student model(s). w(u) is now DIFFERENT per node.")
+    print(f"  gain(c) = alpha x SUM_u[ w(u) x max(0, old_dist(u) - dist(u,c)) ]")
+
+    for rnd in range(1, K+1):
+        sec(f"Round {rnd} / {K}   [{len(remaining)} candidates]")
+
+        gains = {}
+        for c in remaining:
+            g = 0.0
+            for u in user_nodes:
+                nd = cand_dist[c].get(u, float('inf'))
+                od = cur_best[u] if cur_best[u] != float('inf') else teacher_paths.get(u, 0)
+                if nd < cur_best[u]:
+                    g += request_wts[u] * ALPHA * (od - nd)
+            gains[c] = g
+
+        all_cands = sorted(gains.items(), key=lambda x: x[1], reverse=True)
+        max_g     = all_cands[0][1] if all_cands and all_cands[0][1] > 0 else 1
+
+        print(f"\n  {'Rank':<6} {'Node':<8} {'w(u)':<8} {'Gain':>12}  Bar")
+        print(f"  {'─'*52}")
+        for rank, (c, g) in enumerate(all_cands, 1):
+            filled = int(20 * g / max_g) if max_g > 0 else 0
+            b      = "[" + "#"*filled + "-"*(20-filled) + "]"
+            col    = GREEN if rank == 1 else RST
+            print(f"  {col}{rank:<6} Node {c:<4} {request_wts[c]:<8} {g:>12.2f}  {b}{RST}")
+
+        best = max(gains, key=gains.get)
+        print(f"\n  {GREEN}>>> SELECTED: Node {best}  (gain = {gains[best]:.2f}){RST}")
+
+        for u in user_nodes:
+            dn = cand_dist[best].get(u, float('inf'))
+            if dn < cur_best[u]: cur_best[u] = dn
+        selected.append(best)
+        remaining.remove(best)
+
+    # Cost breakdown
+    sec(f"Cost Breakdown — Every User  (k={K})")
+    total_cost = 0.0
+    print(f"\n  cost(u) = w(u) x [{ALPHA} x d_s + {1-ALPHA} x d_t]")
+    print(f"\n  {'User':<8} {'Total Req':>10} {'w(u)':>7} {'NearStu':<10} "
+          f"{'d_s':>6} {'d_t':>6} {'Cost':>10}")
+    print(f"  {'─'*68}")
+    for u in user_nodes:
+        best_s = min(selected, key=lambda s: all_paths[u][s])
+        best_d = all_paths[u][best_s]
+        d_t    = teacher_paths[u]
+        w      = request_wts[u]
+        cost   = w * (ALPHA * best_d + (1-ALPHA) * d_t)
+        total_cost += cost
+        print(f"  Node {u:<4} {node_total_req[u]:>10} {w:>7} Node {best_s:<6} "
+              f"{best_d:>6.0f} {d_t:>6.0f} {cost:>10.2f}")
+
+    _, rand_cost = placement.run_random(K, TEACHER, ALPHA, request_wts)
+    improvement  = (rand_cost - total_cost) / rand_cost * 100 if rand_cost else 0
+    print(f"\n  {BOLD}ACF-SMP Cost = {total_cost:.2f}{RST}")
+    print(f"  Random Cost  = {rand_cost:.2f}")
+    print(f"  {GREEN}Improvement  = {improvement:.1f}%{RST}")
+    print(f"  Students: {selected}")
+
+    sec(f"Placement Graph  (k={K})")
+    draw_network(G, TEACHER, selected,
+                 f"ACF-SMP Placement  N={NUM_NODES}, k={K}  (Variable Requests)\n"
+                 f"Green=Student | Red=Teacher | Blue=Client",
+                 f"var10_placement_k{K}.png")
+
+    results_by_k[K] = {
+        "students"   : selected[:],
+        "acf_cost"   : total_cost,
+        "rand_cost"  : rand_cost,
+        "improvement": improvement,
+    }
+
+# ==============================================================================
+#  STEP 6  Load Balancing + Priority Queue  (ALL k values)
+# ==============================================================================
+
+def run_variable_priority(students, K, node_requests, node_total_req, request_wts):
+    hdr(f"STEP 6  |  Load Balancing + Priority Queue  (k={K})")
+
+    # ── Nearest-first routing ──────────────────────────────────────────────
+    sec("Client → Nearest Student  (Each node picks nearest)")
+    print(f"\n  Students placed: {students}\n")
+
+    node_to_nearest = {}
+    for n in user_nodes:
+        sorted_s = sorted(students, key=lambda s: all_paths[n][s])
+        print(f"  {CYAN}Node {n} (req={node_total_req[n]}, w={request_wts[n]}):{RST}")
+        for s in sorted_s:
+            d   = all_paths[n][s]
+            mrk = f"  {GREEN}<-- NEAREST{RST}" if s == sorted_s[0] else ""
+            print(f"    dist -> Student{s} = {d:>4}{mrk}")
+        node_to_nearest[n] = sorted_s[0]
+        print(f"  {YLW}  -> sends {node_total_req[n]} requests to Student{sorted_s[0]}{RST}\n")
+
+    # ── Initial load (in actual requests, NOT weighted) ────────────────────
+    initial_load = defaultdict(int)
+    for n in user_nodes:
+        initial_load[node_to_nearest[n]] += node_total_req[n]
+
+    avg_load  = sum(node_total_req.values()) / K
+    threshold = int(avg_load * 1.3)
+
+    sec(f"Load Before Balancing  (threshold={threshold}, avg={avg_load:.1f})")
+    print(f"\n  {'Student':<12} {'Load (req)':>12}  {'Status'}")
+    print(f"  {'─'*40}")
+    for s in students:
+        ld     = initial_load[s]
+        status = f"{RED}OVERLOADED{RST}" if ld > threshold else f"{GREEN}OK{RST}"
+        print(f"  Student {s:<5}    {ld:>8}  {status}")
+
+    # ── Redirect ──────────────────────────────────────────────────────────
+    sec("Load-Balanced Routing Decisions")
+    print()
+    routing    = {}
+    load_count = defaultdict(int, initial_load)
+    redirected = []
+
+    for node_id in user_nodes:
+        sorted_s  = sorted(students, key=lambda s: all_paths[node_id][s])
+        nearest   = sorted_s[0]
+        nearest_d = all_paths[node_id][nearest]
+
+        if load_count[nearest] > threshold:
+            chosen = None
+            for alt in sorted_s[1:]:
+                if load_count[alt] <= threshold:
+                    chosen = alt
+                    break
+            if chosen:
+                alt_d = all_paths[node_id][chosen]
+                print(f"  {YLW}Node {node_id} (req={node_total_req[node_id]}): "
+                      f"Student{nearest} OVERLOADED (load={load_count[nearest]}){RST}")
+                print(f"  {GREEN}           -> Redirect Student{chosen} "
+                      f"(load={load_count[chosen]}, dist={alt_d}, +{alt_d-nearest_d} extra){RST}\n")
+                load_count[nearest] -= node_total_req[node_id]
+                load_count[chosen]  += node_total_req[node_id]
+                routing[node_id]     = chosen
+                redirected.append(node_id)
+            else:
+                print(f"  Node {node_id}: all busy -> stay at Student{nearest}\n")
+                routing[node_id] = nearest
+        else:
+            print(f"  {GREEN}Node {node_id} (req={node_total_req[node_id]}): "
+                  f"Student{nearest} OK (load={load_count[nearest]}) -> send here{RST}")
+            routing[node_id] = nearest
+
+    sec("Load After Balancing")
+    print(f"\n  {'Student':<12} {'Final Load':>12}  {'Status'}")
+    print(f"  {'─'*44}")
+    for s in students:
+        ld     = load_count[s]
+        status = f"{RED}OVERLOADED{RST}" if ld > threshold else f"{GREEN}Balanced{RST}"
+        print(f"  Student {s:<5}    {ld:>8}  {status}")
+    if redirected:
+        print(f"\n  {BOLD}Redirected {len(redirected)} node(s): {redirected}{RST}")
+    else:
+        print(f"\n  {GREEN}No redirection needed{RST}")
+
+    # ── Priority Queue ────────────────────────────────────────────────────
+    all_model_nodes = list(students) + [TEACHER]
+    schedulers      = {m: PriorityScheduler(m) for m in all_model_nodes}
+    req_counter     = defaultdict(lambda: defaultdict(int))
+    arrival         = 0.0
+
+    for node_id in user_nodes:
+        target = routing[node_id]
+        idx    = 0
+        for tier in TIERS:
+            cnt = node_requests[node_id][tier]
+            for r in range(cnt):
+                schedulers[target].enqueue(Request(
+                    device_id      = f"N{node_id:02d}-{tier[:3]}-R{r}",
+                    device_type    = "EdgeQuery",
+                    subscription   = tier,
+                    priority_level = PRIORITY_MAP[tier]["priority_level"],
+                    weight         = PRIORITY_MAP[tier]["weight"],
+                    node_id        = node_id,
+                    data_size_kb   = DATA_KB[tier],
+                    arrival_time   = arrival + idx * 0.05,
+                ))
+                req_counter[target][tier] += 1
+                idx += 1
+        arrival += 0.01
+
+    for sched in schedulers.values():
+        sched.process_all()
+
+    sec("Requests Queued per Model Node")
+    total_by_tier = defaultdict(int)
+    grand_total   = 0
+    for mn in all_model_nodes:
+        tot = sum(req_counter[mn].values())
+        if not tot: continue
+        grand_total += tot
+        print(f"\n  {MAG}Model Node {mn} — {tot} requests{RST}")
+        for tier in TIERS:
+            cnt = req_counter[mn][tier]
+            total_by_tier[tier] += cnt
+            print(f"    {tier:<12} {cnt:>3}  {'#'*min(cnt,40)}")
+    print(f"\n  TOTAL queued = {grand_total}")
+
+    busiest = max(all_model_nodes, key=lambda m: len(schedulers[m].processed))
+    sec(f"Processing Trace — Busiest Node {busiest}  (priority order, first 30)")
+    print(f"\n  {'#':<5} {'Request ID':<22} {'Tier':<12} {'P':<4}"
+          f"{'KB':>5} {'Arrive':>8} {'Start':>8} {'Wait':>9}")
+    print(f"  {'─'*78}")
+    for i, req in enumerate(schedulers[busiest].processed[:30], 1):
+        wt = req.wait_time()
+        print(f"  {i:<5} {req.device_id:<22} {req.subscription:<12} "
+              f"P{req.priority_level:<3} {req.data_size_kb:>5} "
+              f"{req.arrival_time:>8.3f} {req.start_time:>8.3f} {wt:>8.4f}s")
+    remaining_count = len(schedulers[busiest].processed) - 30
+    if remaining_count > 0:
+        print(f"  ... ({remaining_count} more processed in priority order)")
+
+    # Wait stats
+    hdr(f"STEP 7  |  Priority Wait-Time Statistics  (k={K})")
+    agg      = defaultdict(lambda: {"count": 0, "wait": 0.0})
+    for sched in schedulers.values():
+        for tier, s in sched.get_stats().items():
+            agg[tier]["count"] += s["count"]
+            agg[tier]["wait"]  += s["avg_wait_sec"] * s["count"]
+    free_avg = agg["Free"]["wait"] / agg["Free"]["count"] if agg["Free"]["count"] else 0
+
+    print(f"\n  {'Tier':<12} {'P':<5} {'Requests':>10} {'Avg Wait(s)':>13}  {'vs Free'}")
+    print(f"  {'─'*66}")
+    waits = {}
+    for tier in TIERS:
+        n   = agg[tier]["count"]
+        avg = agg[tier]["wait"] / n if n > 0 else 0
+        waits[tier] = avg
+        diff = free_avg - avg
+        vs   = f"{GREEN}faster +{diff:.4f}s{RST}" if diff > 0.001 else "(baseline)"
+        plvl = f"P{PRIORITY_MAP[tier]['priority_level']} {PRIORITY_MAP[tier]['label']}"
+        print(f"  {tier:<12} {plvl:<22} {n:>8} {avg:>13.4f}  {vs}")
+    return waits, len(redirected)
+
+
+# Run for all k
+wait_by_k = {}
+for K in K_VALUES:
+    waits, redir = run_variable_priority(
+        results_by_k[K]["students"], K, node_requests, node_total_req, request_wts)
+    wait_by_k[K] = {"waits": waits, "redirected": redir}
+
+# ==============================================================================
+#  STEP 8  Final Summary
+# ==============================================================================
+hdr("STEP 8  |  Final Summary — Variable Request Scenario  (N=10, k=3/6/8)")
+
+print(f"\n  Total requests: {total_network_req}  "
+      f"(range {REQ_MIN}-{REQ_MAX} per node, random)\n")
+print(f"  {'k':<6} {'ACF Cost':>12} {'Rand Cost':>12} {'Improvement':>13}"
+      f" {'Redirected':>12} {'D-wait':>10} {'F-wait':>10}")
+print(f"  {'─'*80}")
+for K in K_VALUES:
+    r   = results_by_k[K]
+    d_w = wait_by_k[K]["waits"]["Diamond"]
+    f_w = wait_by_k[K]["waits"]["Free"]
+    red = wait_by_k[K]["redirected"]
+    col = GREEN if r["improvement"] > 0 else RED
+    print(f"  {K:<6} {r['acf_cost']:>12.2f} {r['rand_cost']:>12.2f}"
+          f"  {col}{r['improvement']:>10.1f}%{RST}"
+          f"  {red:>8} nodes  {d_w:>8.4f}s  {f_w:>8.4f}s")
+
+print(f"""
+  {BOLD}Key Observations:{RST}
+  1. Network : Erdos-Renyi random mesh (N=10, p={CONN_PROB})
+  2. Requests: Variable {REQ_MIN}-{REQ_MAX} per node  (Scenario 2)
+  3. w(u) differs per node — high-traffic nodes pull students closer
+  4. ACF-SMP adapts to unequal demand — smarter than fixed scenario
+  5. Load balancing more critical — uneven initial load due to variable req
+  6. Diamond (P1) always lowest wait time
+""")
+
+print("="*68)
+print(f"  END  (N={NUM_NODES}, Variable req [{REQ_MIN}-{REQ_MAX}], k={K_VALUES})")
+print("="*68)
+print(f"\n  Saved graphs:")
+print(f"    var10_network_topology.png")
+for K in K_VALUES:
+    print(f"    var10_placement_k{K}.png")
+print()

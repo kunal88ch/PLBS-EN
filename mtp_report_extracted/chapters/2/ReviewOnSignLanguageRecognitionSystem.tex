@@ -1,0 +1,305 @@
+%\chapter{A Review on Continuous Sign Language Recognition System}
+%\vspace{-1cm}
+%\noindent \rule{6.6in}{0.01in}
+
+ %This research responds to understanding the efficient methods of spectrum sensing. We examine some of the literature and briefly review the development and investigation of spectrum sensing in this section. It's crucial to seek understanding of the overall health of the field in terms of what spectrum sensing methods have been explored, and trigger a number of open research intuitions that can be evaluated in this project. Some exploratory questions this chapter highlights are —What spectrum sensing methods are available? —What is their quality? —What are the advantages and disadvantages of other spectrum sensing methods? —How effective are these methods? —Is the field active and progressive?
+
+ 
+
+\section{Background}\label{Chapter-2-OLSFER}
+Edge computing refers to a distributed computing paradigm where computational 
+resources and AI inference services are placed physically closer to the data 
+sources --- such as IoT sensors, mobile devices, and surveillance systems --- 
+rather than relying exclusively on centralized cloud servers. By processing 
+requests at or near the network edge, edge computing significantly reduces 
+communication latency, conserves bandwidth, and enables real-time decision 
+making for latency-sensitive applications. An edge network is typically 
+modelled as a weighted graph $G = (V, E, W)$, where nodes represent edge 
+servers or client devices and edge weights represent the communication cost 
+between them.
+
+Large Language Models (LLMs) such as GPT, ChatGPT, and DeepSeek have 
+demonstrated extraordinary performance across a wide range of AI tasks. 
+However, their deployment on resource-constrained edge nodes is largely 
+infeasible due to the enormous memory, compute, and energy requirements 
+associated with billions of model parameters. This creates a fundamental 
+tension between the desire for high-accuracy AI inference and the practical 
+limitations of edge hardware.
+
+Knowledge distillation is a model compression technique that resolves this 
+tension by training a lightweight \textit{student model} under the supervision 
+of a large, high-performing \textit{teacher model}. The student model learns 
+to mimic the output distribution of the teacher at an elevated temperature $T$, 
+resulting in a compact model that retains much of the teacher's predictive 
+accuracy while being far more efficient to deploy. There are two broad 
+categories of knowledge distillation:
+
+\begin{itemize}
+    \item \textbf{Response-based distillation}, where the student learns 
+    directly from the soft output probabilities (logits) produced by the 
+    teacher model, capturing the teacher's confidence and class relationships.
+
+    \item \textbf{Feature-based distillation}, where the student is guided 
+    to replicate the intermediate feature representations of the teacher 
+    across selected network layers, enabling a deeper transfer of knowledge 
+    beyond final predictions.
+\end{itemize}
+
+In an edge network setting, the teacher model is deployed at a fixed, 
+well-resourced central node, while multiple student models are placed at 
+selected edge nodes to serve local client requests. Clients preferentially 
+route their inference requests to the nearest student model, falling back 
+to the teacher model when the student's response is insufficient. The 
+expected access cost for a client $u$ is defined as:
+
+\begin{equation}
+    \text{cost}(u, S) = w(u) \left[ \alpha \cdot d(u,\, s^*(u)) 
+    + (1-\alpha) \cdot d(u,\, T) \right]
+\end{equation}
+
+\noindent where $w(u)$ is the priority-weighted demand of node $u$, 
+$\alpha = 0.8$ is the traffic split parameter, $d(u, s^*(u))$ is the 
+shortest path distance from $u$ to its nearest student model, and 
+$d(u, T)$ is the distance to the teacher node.
+
+Priority-aware scheduling addresses the heterogeneous service requirements 
+of clients operating under different subscription tiers. In a priority queue, 
+requests are ordered by their assigned priority level rather than their 
+arrival time, ensuring that higher-tier subscribers (\textit{Diamond, 
+Platinum}) are always processed before lower-tier users (\textit{Silver, 
+Free}). This mechanism enforces Quality of Service (QoS) guarantees and 
+is essential in real-world deployments where premium subscribers expect 
+lower latency in exchange for higher subscription fees. Load balancing 
+further complements this by distributing incoming requests evenly across 
+all placed student models, preventing any single model from becoming a 
+performance bottleneck.
+\newpage
+\section{Literature Survey}\label{Chapter-2-OLSFER}
+
+\noindent The table below summarizes the key related works, their contributions, 
+and their limitations with respect to the goals of this project.
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Summary of Related Research Papers}
+\label{tab:litsurvey}
+\renewcommand{\arraystretch}{1.4}
+
+\begin{tabular}{|p{3cm}|p{2.4cm}|p{4.6cm}|p{4.3cm}|}
+\hline
+\textbf{Title} & \textbf{Published In} & \textbf{Contributions} & \textbf{Shortcomings} \\
+\hline
+
+A Cost-Optimization Approach of Placing Student Models in Edge 
+Networks~\cite{zeng2025acfsmp}
+& IEEE WCCCT, 2025
+& Formulated SMP-EN as an ILP problem; proposed the ACF-SMP greedy algorithm; proved NP-hardness; demonstrated 12.64\% average cost reduction over benchmark strategies.
+& Does not consider priority-based scheduling or load balancing; assumes uniform client demand across all nodes. \\
+\hline
+
+Edge LLM: Efficient LLM Inference at the Edge~\cite{edgellm2024}
+& IEEE Conference on Edge Computing, 2024
+& Proposed adaptive quantization, feature-map caching, and Value Density First (VDF) scheduling to accelerate LLM inference on edge devices; significantly reduces GPU overhead.
+& Targets single-server inference only; does not address multi-model placement across distributed nodes. \\
+\hline
+
+Collaborative Training Framework for Mobile Edge LLMs~\cite{collab2023}
+& IEEE Transactions on Mobile Computing, 2023
+& Proposed collaborative adapter training that allows mobile users to share model optimizations with edge servers; reduces fine-tuning overhead.
+& Focuses on model training rather than inference placement; ignores multi-tier client requests and access cost optimization. \\
+\hline
+
+LLM Active Reasoning for Edge Task Offloading~\cite{activereason2024}
+& IEEE INFOCOM, 2024
+& Proposed an active reasoning-based task offloading framework for cloud-edge systems; improves data efficiency and adapts to dynamic workloads.
+& Does not address student model placement; DRL-based approach is computationally expensive; no priority scheduling. \\
+\hline
+
+LLM Integration into Microservice Placement~\cite{microservice2024}
+& IEEE ICDCS, 2024
+& Utilized RAG-based LLM reasoning for microservice placement; reduced latency by up to 39.5\% compared to traditional algorithms.
+& Designed for microservices rather than AI model placement; ignores subscription tiers and knowledge distillation. \\
+\hline
+
+Priority-Aware Task Scheduling in Edge Computing~\cite{priorityedge2023}
+& IEEE Access, 2023
+& Proposed a priority queue-based scheduling mechanism for heterogeneous edge tasks; improves QoS for high-priority users in multi-tenant environments.
+& Treats scheduling independently from placement; does not optimize access cost or student model distribution. \\
+\hline
+
+Load Balancing for Deep Learning Inference in Edge 
+Networks~\cite{lbedge2022}
+& ACM MobiCom, 2022
+& Proposed distributed inference load balancing across edge servers; reduces average response time by 28\% compared to static allocation.
+& Load balancing is performed independently of model placement; no integration with knowledge distillation or priority scheduling. \\
+\hline
+
+\end{tabular}
+\end{table}
+
+\noindent From the reviewed literature, it is evident that while significant progress has been made in edge LLM deployment, collaborative training, and task scheduling, \textbf{no prior work simultaneously addresses} student model placement optimization, load-balanced routing, and priority-aware scheduling within a unified framework. This research gap forms the core motivation for the present project.
+\newpage
+\section{Performance Metrics}\label{Chapter-2-OLSFER}
+
+\noindent The performance of the proposed PLBS-EN framework is evaluated using the following four metrics:
+
+\begin{enumerate}
+
+\item \textbf{Total Expected Access Cost (Primary Metric)}
+
+Measures the overall cost of routing all client requests to their assigned student model or teacher model. It is defined as
+
+\begin{equation}
+C(S) = \sum_{u \in V \setminus \{T\}} w(u) 
+\left[ \alpha \cdot d(u, s^*(u)) + (1-\alpha) \cdot d(u, T) \right]
+\label{eq:cost}
+\end{equation}
+
+where $w(u)$ represents the priority-weighted demand of node $u$, 
+$\alpha = 0.8$ is the traffic split parameter, $s^*(u)$ denotes the nearest placed student model, and $T$ is the teacher node. A lower value indicates a better placement strategy. This metric is used to compare ACF-SMP against random (R-SMP) and compute-power-first (CPF-SMP) baselines.
+
+\item \textbf{Cost Improvement (\%) over Random Placement}
+
+This metric quantifies the percentage reduction in access cost achieved by PLBS-EN compared to the random placement baseline:
+
+\begin{equation}
+\text{Improvement (\%)} =
+\frac{C_{\text{random}} - C_{\text{PLBS-EN}}}{C_{\text{random}}}
+\times 100
+\label{eq:improvement}
+\end{equation}
+
+A higher value indicates greater benefit of the demand-aware placement strategy. In our experiments, the improvement reaches up to \textbf{24.9\%} under Scenario~2.
+
+\item \textbf{Average Wait Time per Subscription Tier}
+
+This metric evaluates the effectiveness of the Priority-Aware Scheduling (PSA) module. For each tier 
+$t \in \{\text{Diamond, Platinum, Gold, Silver, Free}\}$, the average wait time is computed as
+
+\begin{equation}
+W(t) = \frac{1}{|R_t|} 
+\sum_{r \in R_t} 
+\left( \text{start\_time}(r) - \text{arrival\_time}(r) \right)
+\label{eq:waittime}
+\end{equation}
+
+where $R_t$ represents the set of all requests belonging to tier $t$ across all student models. The expected priority ordering
+
+\[
+W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold}) < 
+W(\text{Silver}) < W(\text{Free})
+\]
+
+must hold across all configurations.
+
+\item \textbf{Priority Gain (QoS Metric)}
+
+This metric measures how much faster a higher-priority tier is served compared to the Free (baseline) tier:
+
+\begin{equation}
+\Delta(t) = W(\text{Free}) - W(t) \quad \text{(seconds)}
+\label{eq:prioritygain}
+\end{equation}
+
+A larger $\Delta(t)$ indicates stronger Quality-of-Service (QoS) enforcement. In our experiments, Diamond subscribers are served up to \textbf{27.37 seconds} faster than Free subscribers at $N = 80$, $k = 3$.
+
+\end{enumerate}
+
+\noindent Together, these four metrics evaluate the three core components of the PLBS-EN framework: \textit{placement quality} (Metrics 1 and 2), \textit{scheduling fairness} (Metric 3), and \textit{QoS enforcement} (Metric 4).
+
+% \subsection{Confusion Matrix}
+% A confusion matrix summarizes true vs. predicted classes, showing which entity or relation types are commonly misclassified. It helps in identifying systematic errors and improving model performance. Each row represents the actual class, and each column represents the predicted class.
+
+\section{Research Gaps}\label{Chapter-2-OLSFER}
+
+
+\begin{itemize}
+
+    \item Although several studies have explored student model 
+    placement and edge AI deployment, most existing work focuses 
+    only on minimizing access cost through placement optimization 
+    without considering the heterogeneous service demands of 
+    different client tiers. Very few studies have addressed 
+    priority-based request scheduling in the context of student 
+    model placement in edge networks.
+
+    \item Additionally, while load balancing has been applied 
+    in edge computing for task offloading and microservice 
+    management, existing approaches treat model placement as a 
+    pre-determined fixed decision. Most research does not explore 
+    the joint optimization of placement and load-balanced routing 
+    to simultaneously reduce access cost and prevent individual 
+    student models from becoming performance bottlenecks.
+
+    \item Furthermore, existing student model placement studies 
+    assume a uniform request load across all client nodes, which 
+    does not reflect real-world heterogeneous traffic patterns. 
+    This highlights the need for evaluation under both fixed and 
+    variable request scenarios across a comprehensive range of 
+    network sizes $N$ and student model counts $k$, to assess 
+    the scalability and robustness of placement algorithms in 
+    practical edge environments.
+
+\end{itemize}
+\newpage
+\section{Objectives}\label{Chapter-2-OLSFER}
+\noindent The primary objective of this project is to design and 
+evaluate the \textbf{PLBS-EN} (\textit{Priority-aware Load-Balanced 
+Student Model Placement in Edge Networks}) framework for efficient 
+and fair deployment of student AI models in distributed edge networks. 
+The specific objectives are as follows:
+
+\begin{enumerate}
+
+    \item \textbf{Demand-Weighted Student Model Placement:} \\
+    To implement the ACF-SMP greedy algorithm with priority-weighted 
+    node demand $w(u)$, ensuring that student models are placed at 
+    locations that minimize the total expected access cost 
+    $C(S)$ across all client nodes, accounting for the varying 
+    request volumes and subscription tiers of each node.
+
+    \item \textbf{Load-Balanced Routing:} \\
+    To design a dynamic threshold-based load balancing mechanism 
+    that prevents any single student model from being overloaded 
+    beyond 130\% of the average network load, by redirecting excess 
+    requests from overloaded models to the next nearest available 
+    student model.
+
+    \item \textbf{Priority-Aware Scheduling:} \\
+    To implement a min-heap priority queue at each student model 
+    node that processes requests in order of subscription tier 
+    priority, guaranteeing that Diamond (P1) and Platinum (P2) 
+    subscribers consistently experience lower wait times than 
+    Silver (P4) and Free (P5) users.
+
+    \item \textbf{Dual-Scenario Evaluation:} \\
+    To conduct comprehensive simulation experiments under two 
+    realistic request scenarios --- Scenario~1 (fixed 20 
+    requests/node) and Scenario~2 (variable 10--20 requests/node) 
+    --- across network sizes $N \in \{20, 40, 60, 80\}$ and 
+    student model counts $k \in \{3, 6, 9, 12\}$, to evaluate 
+    the scalability and robustness of the PLBS-EN framework.
+
+    \item \textbf{Comparative Performance Analysis:} \\
+    To compare the PLBS-EN framework against two baseline 
+    placement strategies --- Random Placement (R-SMP) and 
+    Compute-Power-First Placement (CPF-SMP) --- using four 
+    performance metrics: total expected access cost, cost 
+    improvement percentage, average wait time per tier, 
+    and priority gain.
+
+\end{enumerate}
+
+
+
+
+
+
+
+
+
+
+
+
+

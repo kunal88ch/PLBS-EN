@@ -1,0 +1,400 @@
+--- Slide 1 ---
+
+
+Cost-Optimization Approach of
+Placing Student Models in Edge Networks
+
+Priority-Aware Placement with ACF-SMP Algorithm
+MTP Presentation  •  2025–26
+Presented to: Department of Computer Science & Engineering
+
+
+
+
+8th WCCCT 2025  |  Published: IEEE
+--- Slide 2 ---
+
+Agenda
+
+
+01
+Introduction & Motivation
+
+
+02
+System Model & Problem Formulation
+
+
+03
+Proposed Algorithm: ACF-SMP
+
+
+04
+Extensions: Load Balancing & Priority Scheduling
+
+
+05
+Experimental Setup & Scenarios
+
+
+06
+Results & Analysis
+
+
+07
+Conclusion & Future Work
+--- Slide 3 ---
+
+Introduction & Motivation
+Why place student models at the edge?
+The AI Deployment Challenge
+▸ Large Language Models (LLMs) like ChatGPT are resource-intensive — infeasible on edge nodes
+▸ Knowledge Distillation compresses LLMs into lightweight Student models for edge deployment
+▸ In city-scale edge networks, clients are geographically distributed → access cost varies by placement
+▸ A Teacher model (full LLM) remains centralised; Student models serve most local requests
+▸ Challenge: WHERE to place k student models to MINIMISE total expected client access cost?
+
+This work formalises SMP-EN (Student Model Placement in Edge Networks), proves its NP-hardness, and proposes an efficient greedy algorithm — ACF-SMP.
+--- Slide 4 ---
+
+Knowledge Distillation
+From large teacher to lightweight student models
+How it works:
+● Teacher (LLM) trained at high temp T
+● Soft labels from softmax guide the student
+● Student loss = distillation loss + task loss
+● Student: fewer params, domain-specific
+● Can handle most queries efficiently
+● Unsatisfied queries fall back to Teacher
+
+α = 0.8 → 80% traffic to student
+(1-α) = 0.2 → 20% to teacher
+--- Slide 5 ---
+
+System Model
+Edge network modelled as a weighted graph G = (V, E, W)
+Network Components:
+● G = (V, E, W) — Erdős-Rényi random mesh
+● N edge nodes (V)
+● Random links, weight w(u,v) ∈ [1, 20]
+● 1 Teacher model at fixed central node T
+● k Student models at selected edge nodes S
+● d(u,v) = Dijkstra shortest-path cost
+
+
+Priority Tiers (QoS SLA)
+• Diamond (P1) → weight 5
+• Platinum (P2) → weight 4
+• Gold (P3) → weight 3
+• Silver (P4) → weight 2
+• Free (P5)  → weight 1
+--- Slide 6 ---
+
+Problem Formulation
+SMP-EN: Student Model Placement in Edge Networks
+
+
+Node Demand Weight  w(u)
+w(u) = Σ_t  p(t) · r(u, t)
+
+p(t) = priority weight of tier t
+r(u,t) = requests from node u in tier t
+
+
+Expected Access Cost  cost(u, S)
+cost(u,S) = w(u)·[α·d(u,s*(u)) + (1-α)·d(u,T)]
+
+s*(u) = nearest student to u
+α = 0.8  (traffic split)
+
+
+Optimisation Objective
+S* = argmin  Σ_u  cost(u, S)
+     |S| = k, S ⊆ V\{T}
+
+NP-Hard — exponential search space
+C(N-1, k) candidate subsets
+
+Why NP-Hard?
+Evaluating all C(N-1, k) placements is computationally infeasible for large N and k.  For N=80, k=12 this is over 10²⁰ combinations — requires an efficient greedy approximation.
+--- Slide 7 ---
+
+Proposed Algorithm: ACF-SMP
+Average-Cost-First Student Model Placement — Greedy Approach
+
+
+Algorithm: ACF-SMP
+Input:  G=(V,E,W), T, k, demands w(u), α
+Output: S = set of k student-model nodes
+
+1.  S ← ∅
+2.  d_old(u) ← d(u, T)  ∀u ∈ V\{T}   // init: all go to teacher
+3.  Repeat k times:
+      For each candidate c ∈ V\(S∪{T}):
+        gain(c) = α · Σ_u w(u)·max(0, d_old(u) - d(u,c))
+      c* ← argmax_c gain(c)
+      S ← S ∪ {c*}
+      d_old(u) ← min(d_old(u), d(u,c*))  ∀u
+4.  Return S
+
+Complexity:  O(k · |V|²) per instance
+
+
+Gain Function (Core Idea)
+• Greedy marginal gain per candidate
+• Selects node that maximally reduces cost
+• Demand-weighted: high-traffic nodes pull students closer
+• α controls traffic split to student
+
+
+Key Properties
+• Adapts to any request distribution
+• No retraining required
+• 15–30% cost reduction vs random placement
+• Scales to large networks (N=80, k=12)
+
+DAC Score:   DAC(m) = Σ_u w(u) · d(m, u)
+Node with lowest DAC = best placement candidate
+--- Slide 8 ---
+
+Extension 1: Load-Balanced Routing (LBR)
+Preventing overloaded student models with adaptive re-routing
+Problem without LBR:
+⚠ All requests route to nearest student → hot-spot overload
+⚠ Queue builds up at highly-central student nodes
+LBR Solution:
+
+
+Algorithm
+• 1. Route u → nearest student s* (default)
+• 2. Compute load L(s) = total requests at s
+• 3. Threshold θ = ⌊(avg_load × 1.3)⌋
+• 4. If L(s) > θ: redirect u to next-nearest
+    uncongested student s'
+• Trade-off: slightly longer path, no overload
+--- Slide 9 ---
+
+Extension 2: Priority-Aware Scheduling (PSA)
+Higher-priority tiers are served first at every student model
+Priority Queue (min-heap):
+
+
+Diamond  P1
+→ served FIRST (critical)
+
+
+Platinum P2
+→ ultra-high priority
+
+
+Gold     P3
+→ high priority
+
+
+Silver   P4
+→ medium priority
+
+
+Free     P5
+→ served LAST
+
+Wait-Time Guarantee:
+W(Diamond) < W(Platinum) < W(Gold)
+         < W(Silver) < W(Free)
+
+Ties within same level → FCFS
+--- Slide 10 ---
+
+Baseline Algorithms for Comparison
+ACF-SMP is compared against two standard baselines
+
+
+CPF-SMP
+Compute-Power-First
+
+▸ Rank all nodes by compute_power attribute
+▸ Select top-k nodes as student locations
+▸ No demand-awareness whatsoever
+▸ Ignores actual request distribution
+▸ Fast but suboptimal for heterogeneous load
+
+
+R-SMP
+Random Placement
+
+▸ Randomly select k nodes from V\{T}
+▸ Average over 50 independent runs
+▸ Provides a stable lower-performance bound
+▸ Expected to yield highest access cost
+▸ Used as the primary comparison baseline
+
+
+ACF-SMP
+Proposed (Ours)
+
+▸ Greedy demand-aware placement
+▸ Maximises marginal gain per round
+▸ Priority-weighted node demand w(u)
+▸ Consistently lowest access cost
+▸ 15–30% improvement over R-SMP
+--- Slide 11 ---
+
+Experimental Setup
+Simulation parameters and network configurations
+
+
+Network Topology
+• Erdős-Rényi random graph
+• Connectivity prob: min(0.5, 12/N)
+• Link weights: uniform [1, 20]
+
+
+Network Sizes (N)
+• N = 20, 40, 60, 80 nodes
+• Coverage: small to city-scale
+• 50 simulation runs per (N,k)
+
+
+Student Models (k)
+• k = 3, 6, 9, 12 placements
+• α = 0.8 traffic split
+• Dijkstra shortest-path costs
+
+
+Request Model
+• Scenario 1: Fixed 20 req/node
+• Scenario 2: Variable 10–20 req/node
+• 5 priority tiers, balanced split
+
+Seed = 42  |  Random baseline averaged over 50 runs for statistical stability  |  acyclic shortest-path via Dijkstra
+--- Slide 12 ---
+
+Simulation Scenarios
+Two distinct workload patterns to validate generality
+
+
+Scenario 1
+Fixed Load
+
+▸ Each node generates exactly 20 requests
+▸ 4 requests per priority tier (balanced)
+▸ Node weight w(u) ≈ 60 (equal for all nodes)
+▸ No spatial demand variation
+▸ Tests algorithmic placement quality in uniform settings
+
+Uniform workload — classroom / office deployment
+
+
+Scenario 2
+Variable Load
+
+▸ Each node: random 10–20 requests
+▸ Remainder assigned to higher-priority tiers first
+▸ Node weights differ per node
+▸ High-traffic nodes pull students closer
+▸ Tests ACF-SMP under realistic heterogeneous demand
+
+Heterogeneous workload — real-world city deployment
+--- Slide 13 ---
+
+Results: Cost Comparison — Scenario 1 (Fixed Load)
+PLBS-EN (Proposed) vs CPF-SMP vs R-SMP across all network sizes
+N = 20 nodes
+N = 40 nodes
+N = 60 nodes
+N = 80 nodes
+--- Slide 14 ---
+
+Results: Cost Comparison — Scenario 2 (Variable Load)
+PLBS-EN (Proposed) vs CPF-SMP vs R-SMP — heterogeneous demand
+N = 20 nodes
+N = 40 nodes
+N = 60 nodes
+N = 80 nodes
+--- Slide 15 ---
+
+Results: Priority-Aware Wait Times
+PSA ensures Diamond users are served substantially faster than Free-tier
+Scenario 1 — N=20 (Fixed Load)
+Scenario 2 — N=20 (Variable Load)
+
+PSA Result:  W(Diamond) << W(Free)  in both scenarios
+Diamond users experience minimal queuing delay; Free-tier users absorb the surplus queue.
+Priority ordering W(Diamond) < W(Platinum) < W(Gold) < W(Silver) < W(Free) is strictly maintained.
+--- Slide 16 ---
+
+Cost Improvement Summary
+ACF-SMP vs Random Placement (R-SMP) — percentage improvement
+Key Findings:
+✓ 15–30% cost reduction over random placement
+✓ Improvement grows with larger k (more students)
+✓ Consistent gains across N = 20, 40, 60, 80
+✓ Variable load (Sc 2) shows slightly higher gains
+✓ CPF-SMP performs between R-SMP and ACF-SMP
+✓ ACF-SMP is robust to network size changes
+
+Why ACF-SMP wins:
+Demand-driven greedy selection ensures students
+are placed near high-traffic, high-priority nodes
+— minimising weighted access cost globally.
+--- Slide 17 ---
+
+Priority Wait-Time Comparison
+Cross-scenario analysis of average wait times per subscription tier
+Tier ordering preserved in all configurations. Load balancing further reduces congestion at high-demand student nodes.
+--- Slide 18 ---
+
+Conclusion
+Summary of contributions and verified outcomes
+
+
+Problem Formalised
+▸ Defined SMP-EN as a combinatorial optimisation problem
+▸ Proved NP-hardness — exact solution is computationally intractable
+
+
+Algorithm Proposed
+▸ ACF-SMP: greedy demand-aware placement
+▸ O(k·|V|²) complexity, practical for real networks
+
+
+Extensions Implemented
+▸ LBR: load-balanced routing prevents hot-spot overload
+▸ PSA: priority queue scheduling guarantees tier ordering
+
+
+Experimental Validation
+▸ 15–30% cost reduction over random placement
+▸ Priority guarantee W(Diamond) << W(Free) verified
+--- Slide 19 ---
+
+Future Work
+Open research directions to extend this work
+
+
+Dynamic Placement
+Adapt student model locations dynamically as request distributions change over time (online algorithm).
+
+
+Heterogeneous Models
+Consider multiple distinct student models with varying accuracy/latency trade-offs per domain.
+
+
+Real-World Datasets
+Validate on real network topologies (ISP logs, 5G traces) and real LLM inference metrics.
+
+
+Energy Optimization
+Extend the objective to jointly minimise access cost and energy consumption at edge nodes.
+
+
+Federated Learning
+Combine student model placement with federated distillation across distributed edge clusters.
+--- Slide 20 ---
+
+
+Thank You
+
+Questions & Discussion
+A Cost-Optimization Approach of Placing Student Models in Edge Networks
+Published: 8th WCCCT 2025  |  IEEE  |  DOI: 10.1109/WCCCT65447.2025.11027982

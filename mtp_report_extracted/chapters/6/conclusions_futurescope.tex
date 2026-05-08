@@ -1,0 +1,107 @@
+%\chapter{Conclusions and Work to be done}
+%\vspace{-1cm}
+%\noindent \rule{6.6in}{0.01in}
+
+
+%=============================================================
+\section{Summary}
+%=============================================================
+
+This project proposed \textbf{PLBS-EN} (Priority-aware
+Load-Balanced Student Model Placement in Edge Networks), a
+comprehensive framework for the efficient and fair deployment
+of student AI models in distributed edge networks. Building
+upon the ACF-SMP greedy placement algorithm~\cite{zeng2025acfsmp},
+PLBS-EN introduces three additional components --- demand-weighted
+node placement, load-balanced routing, and priority-aware
+scheduling --- and evaluates them comprehensively across 32
+simulation configurations.
+
+The framework was evaluated under two realistic traffic
+scenarios --- fixed load (Scenario~1: 20 req/node) and
+variable load (Scenario~2: 10--20 req/node) --- across
+network sizes $N \in \{20, 40, 60, 80\}$ and student model
+counts $k \in \{3, 6, 9, 12\}$, comparing against random
+placement (R-SMP) as the baseline.
+
+%=============================================================
+\section{Conclusions}
+%=============================================================
+
+The following conclusions are drawn from the simulation results:
+
+\begin{enumerate}
+
+    \item \textbf{ACF-SMP Placement is Effective:}
+    The demand-weighted greedy placement algorithm consistently
+    outperforms random placement in all 32 configurations,
+    achieving an average cost improvement of $\approx 18$--$20\%$.
+    Cost decreases monotonically with increasing $k$, confirming
+    that additional student models reduce client access latency.
+
+    \item \textbf{Load Balancing Prevents Bottlenecks:}
+    The dynamic load-balancing threshold $\theta = 1.3\times\bar{L}$
+    effectively prevents any single student model from being
+    overloaded. Rerouting is triggered more frequently for
+    larger networks and smaller $k$, where individual student
+    load is highest.
+
+    \item \textbf{Priority Scheduling Enforces QoS:}
+    The min-heap priority queue ensures that the strict ordering
+    $W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold})
+    < W(\text{Silver}) < W(\text{Free})$ is satisfied in
+    \textit{all} 32 configurations under both scenarios.
+    At $N=80$, $k=3$, Diamond (P1) subscribers are served up
+    to \textbf{27.37 seconds} faster than Free (P5) subscribers.
+
+    \item \textbf{Robustness Across Scenarios:}
+    PLBS-EN performs reliably under both uniform and
+    heterogeneous traffic conditions. Variable load
+    (Scenario~2) consistently yields higher cost improvement
+    than fixed load (Scenario~1), demonstrating that the
+    framework adapts well to realistic, non-uniform demand
+    distributions.
+
+\end{enumerate}
+
+%=============================================================
+\section{Future Work}
+%=============================================================
+
+Although PLBS-EN demonstrates strong performance across all
+evaluated configurations, several open directions remain for
+future investigation:
+
+\begin{itemize}
+
+    \item \textbf{Dynamic Placement:} The current framework
+    performs placement offline, before requests arrive.
+    Future work could explore online or adaptive placement
+    strategies that update the student model locations in
+    response to changing network topology or shifting demand
+    patterns.
+
+    \item \textbf{Multi-Teacher Support:} The current model
+    assumes a single teacher node. Extending PLBS-EN to
+    support multiple teacher models with different capability
+    levels could improve robustness and reduce single-point
+    bottlenecks in large-scale deployments.
+
+    \item \textbf{Heterogeneous Student Models:} This work
+    assumes all student models have identical capacity and
+    accuracy. Future extensions could consider heterogeneous
+    models with different compute budgets, enabling fine-grained
+    placement decisions based on node resources.
+
+    \item \textbf{Real-World Network Topologies:} All
+    experiments use synthetic Erd\H{o}s--R\'{e}nyi graphs.
+    Evaluating PLBS-EN on real-world edge network topologies
+    (e.g., ISP graphs, 5G MEC networks) would validate its
+    practical applicability.
+
+    \item \textbf{End-to-End Latency Modelling:} The current
+    cost metric models communication distance. Future work
+    could incorporate inference latency, model loading time,
+    and queuing delay into a unified end-to-end latency model.
+
+\end{itemize}

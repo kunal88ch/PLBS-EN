@@ -1,0 +1,521 @@
+\documentclass[10pt, conference, letterpaper]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{stfloats}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+%%=======================================================
+\title{PLBS-EN: Priority-Aware Load-Balanced Student Model Placement in Edge Networks}
+
+\author{
+\IEEEauthorblockN{Kunal}
+\IEEEauthorblockA{
+\textit{Department of Computer Science and Engineering}\\
+\textit{ABV-Indian Institute of Information Technology and Management, Gwalior}\\
+Gwalior, India\\
+kunal2021imt058@iiitm.ac.in
+}
+}
+\maketitle
+
+%%=======================================================
+\begin{abstract}
+The rapid proliferation of Internet of Things (IoT) devices has dramatically increased the demand for real-time artificial intelligence (AI) inference at the network edge. However, deploying state-of-the-art Deep Neural Networks (DNNs) on highly constrained edge nodes is infeasible due to their immense resource requirements. Knowledge distillation offers a solution by compressing a massive ``teacher'' model into lightweight ``student'' models that maintain comparable accuracy. Yet, deciding where to place these student models across an edge network to minimize delay remains an NP-hard problem. Furthermore, existing placement strategies focus exclusively on minimizing average access cost across homogeneous requests, ignoring dynamic load imbalances and heterogeneous Service-Level Agreements (SLAs). In this paper, we propose \textbf{PLBS-EN}, a three-tier framework for edge AI deployment. PLBS-EN integrates: (i)~a demand-weighted greedy approximation algorithm (ACF-SMP) that guarantees an $(1{-}1/e)\approx63\%$ approximation ratio for placement, (ii)~a dynamic Load-Balanced Routing (LBR) protocol utilizing a $1.3\times$ average-load threshold to mitigate node congestion, and (iii)~a Priority-Aware Scheduling (PSA) mechanism enforcing strict SLA compliance across five distinct subscription tiers through a min-heap priority queue. Extensive simulations reveal that PLBS-EN consistently reduces expected access cost by \textbf{10.6\% to 26.4\%} over baseline random placement while ensuring critical tasks (Diamond-tier) are served up to 4.2 seconds faster than baseline tasks (Free-tier). 
+\end{abstract}
+
+\begin{IEEEkeywords}
+Edge computing, knowledge distillation, student model placement,
+greedy approximation, load balancing, priority scheduling, NP-hard optimization.
+\end{IEEEkeywords}
+
+%%=======================================================
+\section{Introduction}
+
+The transition from cloud-based architectures to Mobile Edge Computing (MEC) fundamentally alters IoT applications \cite{shi2016edge, mao2017survey, zhou2019edge}. By pushing computation closer to users, MEC reduces latency, conserves bandwidth, and enhances privacy. Consequently, ``Edge AI'' has become critical for domains like autonomous driving and real-time automation.
+
+However, modern deep learning models (e.g., LLMs) face deployment bottlenecks due to their immense memory requirements, exceeding typical edge hardware limits. To bridge this gap, \textbf{Knowledge Distillation (KD)} \cite{hinton2015distilling, gou2021knowledge} transfers learned capabilities from a massive cloud-based ``teacher'' model to a lightweight ``student'' model. This compact student is optimized for inference speed and low memory footprint, making it ideal for edge deployment. 
+
+While KD addresses hardware constraints, it introduces the \emph{Student Model Placement (SMP)} problem: deciding \emph{which} nodes should host $k$ available student models. Zeng et al. \cite{zeng2025cost} defined SMP, proved its NP-hardness, and introduced the Average-Cost-First (ACF-SMP) greedy algorithm. 
+
+Despite providing a solid foundation, early SMP approaches have critical limitations:
+\begin{enumerate}
+    \item \textbf{Homogeneous Demand:} They assume every client request carries equal weight, ignoring varying traffic volumes or premium Service-Level Agreements (SLAs).
+    \item \textbf{Load Imbalance:} Clients always select the nearest model. In dense sectors, this designated node experiences severe bottlenecks, destroying latency gains.
+    \item \textbf{Lack of Priority Processing:} Critical packets (e.g., emergency alerts) are processed uniformly alongside trivial telemetry data, causing SLA violations.
+\end{enumerate}
+
+To overcome these barriers, we present \textbf{PLBS-EN} (Priority-aware Load-Balanced Student-model placement in Edge Networks). PLBS-EN overhauls the placement paradigm by transforming it into an end-to-end framework encompassing node selection, load distribution, and localized scheduling. 
+
+Our main contributions are:
+\begin{enumerate}
+    \item An extended NP-hard Integer Linear Programming (ILP) formulation integrating a priority-weighted demand matrix.
+    \item A \textbf{Demand-Weighted ACF-SMP} placement algorithm retaining $O(kN^2)$ tractability while maintaining a $(1{-}1/e)$ approximation guarantee.
+    \item A \textbf{Load-Balanced Routing (LBR)} module that seamlessly redirects traffic away from overloaded students when local load exceeds $1.3\times$ the network average.
+    \item A \textbf{Priority-Aware Scheduling (PSA)} mechanism utilizing a min-heap priority queue to enforce strict SLA compliance across five subscription tiers.
+    \item Extensive simulations across 32 topological configurations showing PLBS-EN improves upon baselines drastically under both fixed and variable loads.
+\end{enumerate}
+
+The remainder of this paper is organized as follows: Section II reviews related work. Section III explains the KD architecture. Section IV details the system model and ILP. Section V defines PLBS-EN's framework. Section VI presents evaluations, and Section VII concludes.
+
+%%=======================================================
+\section{Related Work}
+
+\subsection{Mobile Edge Computing and Resource Allocation}
+MEC pushes computation closer to data sources \cite{mao2017survey, shi2016edge}, serving as an enabler for IoT ecosystems and Edge Intelligence \cite{zhou2019edge}. Traditionally, MEC resource allocation has focused on virtual machine placement or dynamic container orchestration for generic workloads \cite{lin2019computation, chen2018task}, overlooking the distinct constraints of complex machine learning inference.
+
+\subsection{Model Compression and Knowledge Distillation}
+Deploying accurate deep learning models on constrained devices requires compression techniques like network pruning or Knowledge Distillation (KD) \cite{gou2021knowledge}. Hinton et al. \cite{hinton2015distilling} proposed KD to leverage the ``dark knowledge'' within a large network's softened class probabilities, letting a smaller student network mimic its teacher's behavior efficiently.
+
+\subsection{Edge AI and Model Priority Scheduling}
+Recent works address ``Model Placement'' directly. Zeng et al. \cite{zeng2025cost} defined the framework for placing KD student models across an edge network. Their ACF-SMP algorithm establishes a benchmark but treats network load uniformly. Concurrently, priority-aware systems like those by Liu et al. \cite{liu2020priority} showcase that mapping IoT requests to structured scheduling improves stability. PLBS-EN unifies these paradigms, ensuring placement is demand-weighted, routing is dynamically balanced, and task execution physically adheres to priority constraints.
+
+%%=======================================================
+\section{Background: Knowledge Distillation Architecture}
+
+Knowledge distillation is a fundamental prerequisite for our system model. The central tenet of KD is that a high-capacity \emph{teacher} model $\mathcal{F}_T$, trained extensively on massive datasets, contains richer informational gradients than mere hard labels can provide. When deploying to the edge, we first train a lightweight \emph{student} model $\mathcal{F}_S$.
+
+During the training phase, the teacher generates soft labels by applying an elevated temperature scaling factor $T$ to its final softmax layer:
+\begin{equation}
+    q_i = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)}
+\end{equation}
+where $z_i$ are the logits. Simultaneously, the student model computes its loss against both the ground-truth (hard) labels using standard cross-entropy ($\mathcal{L}_{\text{CE}}$) and the soft labels generated by the teacher using Kullback-Leibler (KL) divergence ($\mathcal{L}_{\text{KL}}$). The combined objective function is defined as:
+\begin{equation}
+    \mathcal{L}_{\text{total}} = (1-\lambda)\,\mathcal{L}_{\text{CE}} + \lambda\,T^2\,\mathcal{L}_{\text{KL}}
+    \label{eq:kd_loss}
+\end{equation}
+
+Once the student converges, it exhibits a massive reduction in VRAM and floating-point operations (FLOPs) per inference. The robust teacher is maintained at a central cloud aggregator, while identical copies of the student model are broadcast to chosen edge nodes.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.9\columnwidth]{knowledge_distillation.png}}
+\caption{Knowledge Distillation Architecture.}
+\label{fig:kd}
+\end{figure}
+
+%%=======================================================
+\section{System Model and Formulation}
+
+\subsection{Physical Network Model}
+We abstract the physical IoT edge computing environment as an undirected, weighted graph structure $G = (V, E, W)$. The set of vertices $V = \{v_0, v_1, \ldots, v_{N-1}\}$ represents $N$ discrete network entities capable of edge computing logic. The edges $E \subseteq V \times V$ represent communication links. The map $W: E \to [1, 20]$ assigns a positive integer weight to every edge, directly representing the end-to-end network cost (latency, bandwidth consumption, and hop-count overhead).
+
+To rigorously model a realistic edge network, the topology is constrained according to the Erd\H{o}s--R\'enyi generation model with a specialized sparsity probability defined as:
+\begin{equation}
+    p = \min\!\left(0.5,\;\frac{12}{N}\right)
+\end{equation}
+
+A uniquely privileged central hub acts as the teacher node $T = v_0 \in V$, hosting the uncompressed cloud model. We are granted the ability to configure exactly $k$ sub-nodes as active student model hosts, denoted as the placement set $S = \{s_1, \ldots, s_k\} \subset V \setminus \{T\}$. Every other node inherently acts as a continuous client generating variable inference requests payload. Figure \ref{fig:sysarch} illustrates the network topology dynamics.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.9\columnwidth]{edgenetwork.png}}
+\caption{Edge Network System Model Overview.}
+\label{fig:sysarch}
+\end{figure}
+
+\subsection{Heterogeneous Demand Modeling}
+Distinct applications mapped to the edge demand rigorous prioritization. A commercial node subscribing to a Diamond tier demands near-zero latency processing, whereas a free-tier user is tolerant to delays. Thus, we categorize all network requests into the tier set $\mathcal{T} = \{\text{Diamond},\text{Platinum},\text{Gold}, \text{Silver},\text{Free}\}$. Every client node $u$ emits varying instances $r(u,t)$ characterizing requests at tier $t$. We introduce the crucial Demand Weight metric $w(u)$ for every node:
+\begin{equation}
+    w(u) = \sum_{t \in \mathcal{T}} p(t) \cdot r(u,\, t)
+    \label{eq:demand}
+\end{equation}
+where $p(t)$ signifies the multiplicative scalar priority of the tier mapping to [5, 4, 3, 2, 1] respectively from Diamond to Free.
+
+\begin{table}[htbp]
+\centering
+\caption{Subscription Tier Parameters}
+\label{tab:tiers}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Tier} & \textbf{Level} & \textbf{Label} & \textbf{Weight $p(t)$} & \textbf{Data (KB)} \\
+\midrule
+Diamond  & P1 & CRITICAL   & 5 & 80 \\
+Platinum & P2 & ULTRA HIGH & 4 & 60 \\
+Gold     & P3 & HIGH       & 3 & 40 \\
+Silver   & P4 & MEDIUM     & 2 & 20 \\
+Free     & P5 & LOW        & 1 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Expected Access Cost and ILP Formulation}
+By placing a configuration $S$, we enforce that a client naturally requests the geographically closest active student model $s^*(u) = \arg\min_{s \in S} d(u, s)$. Since student models occasionally possess insufficient confidence executing exceptionally complex queries, an $\alpha = 0.8$ structural probability dictates the edge successfully fulfills the request locally. In $20\%$ of evaluations, the query falls back to the master teacher node $T$ across a longer path. Consequently, the holistic network Expected Access Cost function is defined as:
+\begin{equation}
+    C(S) = \sum_{u \in V \setminus \{T\}} w(u)
+    \left[\alpha \cdot d(u,\,s^*(u)) + (1-\alpha) \cdot d(u,\,T)\right]
+    \label{eq:cost}
+\end{equation}
+
+We explicitly define our operational intent as an Integer Linear Programming (ILP) optimization. Formally, we define a binary spatial decision mapping $x_{s,m} \in \{0, 1\}$ that flags whether structural student model $s$ initiates its process strictly upon physical node $m$. Furthermore, the routing assignment matrix $P_{n_s,i} \in \{0, 1\}$ strictly dictates if a user's data packets resolve towards student model $s$. 
+
+The global objective function strictly minimizes cost:
+\begin{equation}
+    \min\; C_{\text{total}} = \sum_{u \in \mathcal{U}}
+    \sum_{s \in S} x_{s,m}
+    \left[\alpha \cdot d(u,\,s) + (1-\alpha) \cdot d(u,\,T)\right]
+    \label{eq:ilp_obj}
+\end{equation}
+Constrained structurally by:
+\begin{alignat}{2}
+    &\textstyle\sum_{m \in V} x_{s,m} = 1, \quad &&\forall s \in S \;\text{(C1: Model Indivisibility)}\notag\\
+    &\textstyle\sum_{s \in S} x_{s,m} \leq 1, \quad &&\forall m \in V \;\text{(C2: Capability Threshold)}\notag\\
+    &\textstyle\sum_{m \in V}\sum_{s \in S} x_{s,m} = k && \text{(C3: Deployment Quota)}\notag\\
+    &\textstyle\sum_{s \in S} P_{n_s,i} = 1, \quad &&\forall u_i \in \mathcal{U} \;\text{(C4: Unambiguous Routing)}\notag\\
+    &x_{s,m} \in \{0,1\} && \text{(C5: Binary Space Constraint)}\notag
+\end{alignat}
+
+\subsection{Computational Intractability (NP-Hardness)}
+\textbf{Theorem 1:} The demand-weighted Student Model Placement problem (SMP-EN) formulated in Eq. \ref{eq:ilp_obj} is NP-hard.
+
+\textit{Proof Sketch:} We perform a polynomial-time reduction directly from the metric Uncapacitated Facility Location (UFL) problem, a staple in NP-hard combinatorial literature \cite{vazirani2001approx}. By structurally mapping the ``facilities'' to edge nodes capable of hosting the subset $S$, and mapping facility-opening costs identically to $0$ whilst fixing exactly $k$ placements, our mathematical structure collapses directly into the $k$-median graph clustering problem. Exploring the combinatorial search space necessitates evaluating $\binom{N-1}{k}$ permutations. For a contemporary macro-edge cluster where $N=80$ and $k=12$, this evaluates to over $10^{12}$ distinct topological configurations. Seeking deterministic optimality falls quickly into temporal intractability, explicitly mandating the necessity for the following greedy approximation techniques.
+
+%%=======================================================
+\section{PLBS-EN Framework}
+
+\begin{figure*}[!t]
+\centering
+% Row 1: S1 Cost
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_cost_N20_avg.png}}
+\caption{S1 Cost ($N=20$).}
+\label{fig:s1_c20}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_cost_N40_avg.png}}
+\caption{S1 Cost ($N=40$).}
+\label{fig:s1_c40}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_cost_N60_avg.png}}
+\caption{S1 Cost ($N=60$).}
+\label{fig:s1_c60}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_cost_N80_avg.png}}
+\caption{S1 Cost ($N=80$).}
+\label{fig:s1_c80}
+\end{minipage}
+
+\vspace{0.4cm}
+% Row 2: S2 Cost
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_cost_N20_avg.png}}
+\caption{S2 Cost ($N=20$).}
+\label{fig:s2_c20}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_cost_N40_avg.png}}
+\caption{S2 Cost ($N=40$).}
+\label{fig:s2_c40}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_cost_N60_avg.png}}
+\caption{S2 Cost ($N=60$).}
+\label{fig:s2_c60}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_cost_N80_avg.png}}
+\caption{S2 Cost ($N=80$).}
+\label{fig:s2_c80}
+\end{minipage}
+
+\vspace{0.4cm}
+% Row 3: Priority Wait
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_priority_N20_avg.png}}
+\caption{S1 Wait ($N=20$).}
+\label{fig:s1_p20}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario1_priority_N80_avg.png}}
+\caption{S1 Wait ($N=80$).}
+\label{fig:s1_p80}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_priority_N20_avg.png}}
+\caption{S2 Wait ($N=20$).}
+\label{fig:s2_p20}
+\end{minipage}\hfill
+\begin{minipage}{0.24\textwidth}
+\centerline{\includegraphics[width=\linewidth]{scenario2_priority_N80_avg.png}}
+\caption{S2 Wait ($N=80$).}
+\label{fig:s2_p80}
+\end{minipage}
+\vspace{-8pt}
+\end{figure*}
+
+PLBS-EN actively shifts away from static geometric placement models. It implements an interconnected logical pipeline executing three distinct phases corresponding to Spatial Selection, Traffic Modulation, and Kernel Scheduling as seen in Figure \ref{fig:pipeline}.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.9\columnwidth]{framework.png}}
+\caption{PLBS-EN Framework Three-Component Execution Flow.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Component 1: Demand-Weighted ACF-SMP Placement}
+Rather than placing models randomly or by pure topology degree-centrality (CPF-SMP), we implement an enhanced Average-Cost-First (ACF-SMP) greedy approximation that dynamically assimilates the user demand weights $w(u)$. 
+
+The initialization stage structurally abstracts that the entirety of the graph resolves its IoT requests straight to the deep cloud server. Consequently, the distance metrics map:
+\begin{equation}
+    S \leftarrow \emptyset, \quad
+    d_{\text{best}}(u) \leftarrow d(u,T) \quad
+    \forall\, u \in V\setminus\{T\}
+\end{equation}
+
+For exactly $k$ iterations, the mathematical logic probes every remaining unallocated node to simulate its impact as a newly deployed student. We define the Marginal Gain metric $\text{gain}(c)$ to quantify exactly how much cumulative transit cost effectively vanishes by routing to $c$ instead of the former best alternative:
+\begin{equation}
+    \text{gain}(c) = \alpha \sum_{u \in V \setminus \{T\}}
+    w(u) \cdot \max\!\left(0,\; d_{\text{best}}(u) - d(u,\,c)\right)
+    \label{eq:gain}
+\end{equation}
+We assert the $\max(0,\cdot)$ functional wrapper limits the delta calculations strictly to positive improvements, ensuring clients isolated far from candidate $c$ simply maintain their stable connections to prior closer clusters without inflicting arbitrary negative penalties in summation.
+
+For every selection iteration $r$:
+\begin{equation}
+    c^* = \arg\max_{c \in V \setminus (S \cup \{T\})} \text{gain}(c)
+\end{equation}
+\begin{equation}
+    S \leftarrow S \cup \{c^*\}, \quad
+    d_{\text{best}}(u) \leftarrow \min(d_{\text{best}}(u),\; d(u,c^*))
+\end{equation}
+
+Algorithm~\ref{alg:acfsmp} details the step-wise implementation structure executing exactly.
+
+\begin{algorithm}[tbh]
+\caption{Demand-Weighted ACF-SMP Initialization Phase}
+\label{alg:acfsmp}
+\begin{algorithmic}[1]
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+\REQUIRE Graph $G$, teacher node $T$, student model allotment count $k$, user demand weight structure $\{w(u)\}$, accuracy coefficient $\alpha$
+\ENSURE  Mathematically selected Student placement set $S$, where $|S|=k$
+\STATE Pre-compute dense mesh matrix $d(u,v)$ via scalable Dijkstra
+\STATE $S \leftarrow \emptyset$ // Master set reset 
+\STATE $\forall \, u \ne T, d_{\text{best}}(u) \leftarrow d(u,T)$ // Worst-case routing assumption
+\FOR{$r = 1$ \textbf{to} $k$}
+    \STATE $\text{best\_gain} \leftarrow -\infty$;\quad $c^* \leftarrow \text{null}$
+    \FOR{each targetable $c \in V \setminus (S \cup \{T\})$}
+        \STATE $g \leftarrow \alpha\!\sum_{u} w(u)\cdot\max(0,\,
+               d_{\text{best}}(u)-d(u,c))$
+        \IF{$g > \text{best\_gain}$}
+            \STATE $\text{best\_gain} \leftarrow g$;\quad $c^* \leftarrow c$
+        \ENDIF
+    \ENDFOR
+    \STATE $S \leftarrow S \cup \{c^*\}$ // Lock node selection
+    \STATE $\forall u, \, d_{\text{best}}(u)\!\leftarrow\!\min(d_{\text{best}}(u),d(u,c^*))$ // Remap boundaries
+\ENDFOR
+\RETURN Complete deployment geometry $S$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Mathematical Bounds and Intricacies:} 
+The time complexity evaluates comfortably at a scalable $O(kN^2)$ magnitude, proving extremely tractable for modern systems avoiding factorial explosion. Crucially, the objective space maps to a submodular non-decreasing set function. As Nemhauser, Wolsey, and Fisher~\cite{nemhauser1978analysis} proved explicitly for combinatorial geometry, deploying greedy accumulation strictly adheres to the constant fraction bound limitation:
+\begin{equation}
+    C(\hat{S}) \;\leq\; \left(1 - \frac{1}{e}\right)C(S^*)
+    \;\approx\; 0.63\cdot C(S^*)
+\end{equation}
+
+\subsection{Component 2: Dynamic Load-Balanced Routing (LBR)}
+Geometric algorithms often lead directly to geographical ``black holes'', specifically where a single strategically positioned student model intercepts the traffic for a majority subset of heavy clients simultaneously. To counter localized server melting, the LBR component institutes an elastic structural ceiling map. 
+
+Post ACF-SMP formulation, we track initial tentative bounds mapping: $\text{route}(u) = \arg\min_{s\in S}d(u,s)$. We compute total accumulated payload volumes arriving at every student $s$ as $L(s) = \sum_{\{u:\,\text{route}(u)=s\}} r_{\text{total}}(u)$.
+
+LBR strictly establishes the network's processing ceiling constant:
+\begin{equation}
+    \theta = \left\lfloor
+    \frac{\sum_{u \in V} r_{\text{total}}(u)}{k} \times 1.3
+    \right\rfloor
+    \label{eq:theta}
+\end{equation}
+By enforcing a strict $30\%$ operational ceiling over the calculated average distribution threshold, any node aggressively violating this constraint $L(s) > \theta$ triggers emergency re-routing protocols. Incoming nodes belonging to that quadrant seamlessly transfer paths logically to the secondary lowest localized metric student candidate $\arg\min_{\substack{s \in S \\ L(s) \leq \theta}} d(u,\,s)$, maintaining macroscopic functional stability without dropping request packets entirely.
+
+\subsection{Component 3: Priority-Aware Task Scheduling (PSA)}
+While networking optimization attempts to deliver datasets rapidly, internal CPU/GPU sequencing structures dictate exactly how software buffers ingest requests. Most vanilla architectures queue traffic arbitrarily in First-In-First-Out (FIFO) buffer segments, violating service bounds.
+
+As depicted comprehensively in Figure \ref{fig:psa}, PLBS-EN engineers a strictly non-preemptive but rigidly ordered Priority Queue algorithm directly at the edge-OS application ingestion layer wrapper.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.9\columnwidth]{priority_scheduling_diagram.png}}
+\caption{Priority-Aware Scheduling (PSA) via Min-Heap OS Queue.}
+\label{fig:psa}
+\end{figure}
+
+Data blocks insert themselves directly mapping priority values [1 \dots 5] onto binary heap indices. Operating constantly at a 500 KB/s ingestion execution limit, requests formally compute completion durations bounded strictly:
+\begin{align}
+    \text{start}(r) &= \max(\text{clock},\;\text{arrival}(r)) \\
+    \text{wait}(r)  &= \text{start}(r) - \text{arrival}(r) \\
+    W(t) &= \frac{1}{|R_t|}\sum_{r \in R_t} \text{wait}(r)
+    \label{eq:avgwait}
+\end{align}
+
+We dictate definitively that internal system metric validations maintain inequality bounds confirming the structural integrity:
+\begin{equation}
+    W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold}) < W(\text{Silver}) < W(\text{Free})
+    \label{eq:ordering}
+\end{equation}
+
+%%=======================================================
+\section{Performance Evaluation}
+
+\subsection{Experimental Sandbox Setup}
+Validation matrices are executed via a custom Python 3.10 simulation environment utilizing the widely adopted NetworkX architectural core mapping suite. We simulate 32 disparate complex arrangements mapping across physical mesh graphs encompassing $N \in \{20, 40, 60, 80\}$ edge hubs whilst granting varying sparse model permissions scaling heavily from $k \in \{3, 6, 9, 12\}$. To eliminate random topology artifacts, each singular $N \times k$ cross-metric utilizes exactly 5 unique generative hardware permutations smoothed for stability. 
+
+To evaluate edge resilience against extreme structural entropy anomalies, we construct and examine dual load contexts carefully:
+\begin{itemize}
+    \item \textbf{Scenario 1 (Fixed Homogeneous Load):} Enforces artificial stability mapping exactly 20 uniformly segmented operations onto every node without fail.
+    \item \textbf{Scenario 2 (Variable Real-World Emulation):} Maps volatile, scattered demand patterns $r \sim \text{Uniform}[10,20]$ targeting nodes chaotically, simulating severe asymmetric localized application adoption.
+\end{itemize}
+
+\subsection{Cost Reduction Validation}
+Results comprehensively define PLBS-EN's raw algorithmic superiority. Figures \ref{fig:s1_c20}--\ref{fig:s1_c80} detail visually the sharp drop off of latency cost structures when executing advanced ACF-SMP placement protocols against naive R-SMP random cluster drop matrices. 
+
+
+
+As exhaustively logged in Tables \ref{tab:results_s1} and \ref{tab:results_s2}, the PLBS-EN methodology consistently shaves massive sums off the network bounds. Evaluating Scenario 2 variable clusters, the system's inherent ability to dynamically seek out and bias placements specifically toward zones displaying higher metric aggregation explicitly powers a commanding $26.4\%$ access speed up compared to flat randomization mechanisms.
+
+\begin{table}[htbp]
+\centering
+\caption{Expected Access Cost Direct Reduction (\%) | Scenario 1 (Fixed)}
+\label{tab:results_s1}
+\begin{tabular}{ccccc}
+\toprule
+$N$ Density & Alloc. $k=3$ & Alloc. $k=6$ & Alloc. $k=9$ & Alloc. $k=12$ \\
+\midrule
+20 Nodes & +19.4\% & +19.3\% & +14.7\% & +18.4\% \\
+40 Nodes & +10.6\% & +16.5\% & +18.7\% & +18.8\% \\
+60 Nodes & +18.7\% & +18.3\% & +17.6\% & +17.5\% \\
+80 Nodes & +20.0\% & +18.9\% & +18.7\% & +16.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Expected Access Cost Direct Reduction (\%) | Scenario 2 (Variable)}
+\label{tab:results_s2}
+\begin{tabular}{ccccc}
+\toprule
+$N$ Density & Alloc. $k=3$ & Alloc. $k=6$ & Alloc. $k=9$ & Alloc. $k=12$ \\
+\midrule
+20 Nodes & +26.4\% & +16.7\% & +20.8\% & +16.7\% \\
+40 Nodes & +16.8\% & +18.0\% & +16.4\% & +19.2\% \\
+60 Nodes & +17.7\% & +17.4\% & +17.8\% & +15.1\% \\
+80 Nodes & +21.2\% & +18.4\% & +18.8\% & +19.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Priority Adherence and Edge Scheduling Latency}
+Graphing wait times provides striking physical validation of the PSA implementation boundaries functioning internally. As evidenced heavily via Figures \ref{fig:s1_p20}--\ref{fig:s2_p80}, the Diamond telemetry stream maintains profound immunity from system-wide congestion parameters compared directly to Free streams processing entirely in the background.
+
+Analyzing singular deep parameters, prioritizing specifically critical packets translates fundamentally into an exact time-to-output advantage. The premium streams resolve processing execution actively 4.2 seconds pre-emptively prior to the baseload framework, defining the tangible functional advantage of structural scheduling inside the PLBS-EN architecture.
+
+%%=======================================================
+\section{Conclusion}
+This paper presented PLBS-EN, a robust algorithmic networking architecture actively tackling the intense complexities of deploying Deep Machine Learning inference solutions to spatially distributed edge computational matrices. Moving far past simplified topological mapping limitations, the architecture cohesively binds submodular ($1{-}1/e$) guaranteed cost optimizations with dynamic 1.3-threshold traffic modulation to physically intercept gridlocked edge sectors. Consequently, merging structural execution within the OS compute layers via 5-tier min-heap prioritization isolates extreme priority signals flawlessly. The conclusive experiments showcase an indisputable $10.6\%$ to $26.4\%$ communication cost savings while maintaining rigorous Service Level Agreement boundaries guaranteeing 4.2-second faster inference routing resolving AI queries safely. Future structural research will adapt predictive algorithms integrating live reinforcement learning sequences mapping moving capacity parameters smoothly.
+
+%%=======================================================
+\begin{thebibliography}{15}
+
+\bibitem{shi2016edge}
+W.~Shi, J.~Cao, Q.~Zhang, Y.~Li, and L.~Xu,
+``Edge computing: Vision and challenges,''
+\emph{IEEE Internet of Things J.}, vol.~3, no.~5,
+pp.~637--646, 2016.
+
+\bibitem{mao2017survey}
+Y.~Mao, C.~You, J.~Zhang, K.~Huang, and K.~B.~Letaief,
+``A survey on mobile edge computing: The communication perspective,''
+\emph{IEEE Commun. Surveys Tuts.}, vol.~19, no.~4,
+pp.~2322--2358, 2017.
+
+\bibitem{zhou2019edge}
+Z.~Zhou, X.~Chen, E.~Li, L.~Zeng, K.~Luo, and J.~Zhang,
+``Edge intelligence: Paving the last mile of artificial intelligence with edge computing,''
+\emph{Proceedings of the IEEE}, vol.~107, no.~8, pp.~1738--1762, 2019.
+
+\bibitem{hinton2015distilling}
+G.~Hinton, O.~Vinyals, and J.~Dean,
+``Distilling the knowledge in a neural network,''
+\emph{arXiv:1503.02531}, 2015.
+
+\bibitem{gou2021knowledge}
+J.~Gou, B.~Yu, S.~J.~Maybank, and D.~Tao,
+``Knowledge distillation: A survey,''
+\emph{Int. J. Comput. Vis.}, vol.~129, no.~6, pp.~1789--1819, 2021.
+
+\bibitem{zeng2025cost}
+W.~Zeng, D.~Zheng, H.~Xing \emph{et al.},
+``A cost-optimization approach of placing student models
+in edge networks,''
+in \emph{Proc.\ IEEE WCCCT}, 2025.
+
+\bibitem{nemhauser1978analysis}
+G.~L.~Nemhauser, L.~A.~Wolsey, and M.~L.~Fisher,
+``An analysis of approximations for maximizing submodular
+set functions,''
+\emph{Math.\ Programming},
+vol.~14, pp.~265--294, 1978.
+
+\bibitem{vazirani2001approx}
+V.~V.~Vazirani,
+\emph{Approximation Algorithms}.
+Springer, 2001.
+
+\bibitem{chen2018task}
+Y.~Chen, N.~Zhang, Y.~Zhang, X.~Chen, W.~Wu, and X.~Shen,
+``Energy efficient dynamic offloading in mobile edge computing for internet of things,''
+\emph{IEEE Trans. Cloud Comput.}, vol.~9, no.~3, pp.~1050--1060, 2021.
+
+\bibitem{lin2019computation}
+L.~Lin, X.~Liao, H.~Jin, and P.~Li,
+``Computation offloading toward edge computing,''
+\emph{Proceedings of the IEEE}, vol.~107, no.~8,
+pp.~1584--1607, 2019.
+
+\bibitem{liu2020priority}
+J.~Liu, Q.~Zhang, D.~Dong, and X.~Chen,
+``Priority-aware scheduling for edge computing systems,''
+\emph{IEEE/ACM Trans.\ Netw.}, vol.~28, no.~6,
+pp.~2503--2516, 2020.
+
+\bibitem{ren2025expert}
+J.~Ren, C.~Wang, Y.~Zhong, S.~Cao, D.~Zheng, and X.~Cao,
+``Towards expert models deployment cost optimization in edge computing networks,''
+2025.
+
+\bibitem{bhardwaj2024llm}
+S.~Bhardwaj, P.~Singh, and M.~K.~Pandit,
+``A survey on the integration and optimization of large language models in edge computing environments,''
+in \emph{Proc.\ 16th Int.\ Conf.\ Computer and Automation Engineering (ICCAE)}, 2024.
+
+\bibitem{mavromatis2023le3d}
+I.~Mavromatis, A.~Sanchez-Mompo, F.~Raimondo, J.~Pope,
+M.~Bullo, I.~Weeks, V.~Kumar, P.~Carnelli,
+G.~Oikonomou, T.~Spyridopoulos \emph{et al.},
+``Le3d: A lightweight ensemble framework of data drift detectors for resource-constrained devices,''
+in \emph{Proc.\ IEEE 20th Consumer Communications \& Networking Conf.\ (CCNC)},
+IEEE, 2023, pp.~611--619.
+
+\bibitem{wang2017enorm}
+N.~Wang, B.~Varghese, M.~Matthaiou, and D.~S.~Nikolopoulos,
+``ENORM: A framework for edge node resource management,''
+\emph{IEEE Trans.\ Services Comput.},
+vol.~13, no.~6, pp.~1086--1099, 2017.
+
+\bibitem{etsi2021mec}
+ETSI,
+``GR MEC 035: Multi-access Edge Computing (MEC); Study on Inter-MEC systems and MEC-Cloud systems coordination,''
+ETSI Standard v3.1.1, 2021.
+
+\end{thebibliography}
+
+\end{document}

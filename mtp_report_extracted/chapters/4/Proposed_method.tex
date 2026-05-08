@@ -1,0 +1,699 @@
+%\chapter{Proposed Methodology}
+%\vspace{-1cm}
+%\noindent \rule{6.6in}{0.01in}
+
+\section{Dataset}
+
+This project does not use any real-world dataset. Since the problem 
+addresses network simulation and optimization, all experimental data 
+is \textbf{synthetically generated} through simulation. The synthetic 
+dataset consists of two components: the network topology and the 
+client request data.
+
+\subsection{Network Topology}
+
+The edge network is modelled as an Erd\H{o}s--R\'{e}nyi random graph 
+$G = (V, E, W)$, generated using the \texttt{NetworkX} library in 
+Python. The teacher model is fixed at Node~0 and all remaining nodes 
+act as client nodes. All-pairs shortest path distances are computed 
+using Dijkstra's algorithm. The simulation parameters are summarized 
+in Table~\ref{tab:netparams}.
+
+\begin{table}[h!]
+\centering
+\caption{Network Simulation Parameters}
+\label{tab:netparams}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Network sizes $N$      & 20, 40, 60, 80 \\
+Student model counts $k$ & 3, 6, 9, 12 \\
+Connection probability $p$ & $\min(0.5,\; 12/N)$ \\
+Link weight range      & $[1, 20]$ (random integer) \\
+Teacher node           & Node 0 (fixed) \\
+Traffic split $\alpha$ & 0.8 \\
+Random seed            & 42 \\
+Total configurations   & 32 (16 N$\times$k $\times$ 2 scenarios) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Client Request Generation}
+
+Client requests are synthetically generated per node under two 
+scenarios. Each request is assigned a subscription tier, priority 
+level, priority weight, and data size as shown in 
+Table~\ref{tab:tierparams}.
+
+\begin{itemize}
+    \item \textbf{Scenario 1 (Fixed Load):} Each node generates 
+    exactly 20 requests, evenly split across five tiers 
+    (4 requests per tier).
+
+    \item \textbf{Scenario 2 (Variable Load):} Each node generates 
+    a random number of requests in $[10, 20]$, distributed across 
+    tiers with remainder assigned to higher-priority tiers first.
+\end{itemize}
+
+\begin{table}[h!]
+\centering
+\caption{Subscription Tier Parameters}
+\label{tab:tierparams}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Tier} & \textbf{Priority Level} & \textbf{Weight $p(t)$} 
+& \textbf{Data Size (KB)} \\
+\hline
+Diamond  & P1 (CRITICAL)    & 5 & 80 \\
+Platinum & P2 (ULTRA HIGH)  & 4 & 60 \\
+Gold     & P3 (HIGH)        & 3 & 40 \\
+Silver   & P4 (MEDIUM)      & 2 & 20 \\
+Free     & P5 (LOW)         & 1 & 10 \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent The priority level and weight columns are extensions added 
+in PLBS-EN and are not present in the base paper~\cite{zeng2025acfsmp}, 
+which treats all client requests uniformly.
+
+\newpage
+%=============================================================
+\section{Knowledge Distillation}
+%=============================================================
+
+Knowledge distillation, introduced by Hinton et al., is a model 
+compression technique in which a large, high-performing 
+\textit{teacher model} transfers its learned knowledge to a 
+smaller, more efficient \textit{student model}. During training, 
+the student model is optimized to minimize two objectives: the 
+cross-entropy loss against the ground truth labels (hard labels), 
+and the Kullback-Leibler divergence between its own output 
+distribution and that of the teacher at an elevated temperature 
+$T$ (soft labels). The combined loss function is:
+
+\begin{equation}
+    \mathcal{L} = (1-\lambda)\, \mathcal{L}_{\text{CE}} 
+    + \lambda\, T^2\, \mathcal{L}_{\text{KL}}
+\end{equation}
+
+\noindent where $\lambda$ controls the trade-off between hard and 
+soft label training, and $T^2$ is a scaling factor to maintain 
+gradient magnitudes. The resulting student model is significantly 
+more compact and computationally efficient while retaining much 
+of the teacher's predictive accuracy. Figure~\ref{fig:kd} 
+illustrates the knowledge distillation process.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.82\textwidth]{Images For File/knowledge_distillation.png}
+\caption{Knowledge distillation process: The teacher model guides 
+student model training at temperature $T$. The compact student 
+model is then deployed at edge nodes, while the teacher model 
+remains at the central node as a fallback.}
+\label{fig:kd}
+\end{figure}
+
+In the context of edge networks, the teacher model is deployed 
+at a centralized, resource-rich node and handles complex requests 
+that exceed the student's capability. The student models, 
+derived from the teacher through distillation, are deployed at 
+selected edge nodes to serve the majority of local client 
+requests efficiently with significantly lower access latency 
+and cost.
+
+%=============================================================
+\section{System Model}
+%=============================================================
+
+The edge network is formally modelled as an undirected weighted 
+graph:
+\begin{equation}
+    G = (V,\; E,\; W)
+\end{equation}
+
+\noindent where:
+\begin{itemize}
+    \item $V = \{n_1, n_2, \ldots, n_N\}$ is the set of $N$ 
+    edge nodes in the network.
+    \item $E \subseteq V \times V$ is the set of undirected 
+    communication links between nodes.
+    \item $W : E \rightarrow \mathbb{R}^+$ is the link weight 
+    function, where $w(u,v) \in [1, 20]$ represents the 
+    communication cost (e.g., latency or bandwidth cost) of 
+    link $(u,v) \in E$.
+\end{itemize}
+
+The network topology is generated using an Erd\H{o}s--R\'{e}nyi 
+random graph model with connection probability:
+\begin{equation}
+    p = \min\!\left(0.5,\;\frac{12}{N}\right)
+\end{equation}
+
+\noindent This ensures the graph remains sparse for large $N$ 
+while maintaining sufficient connectivity. Network connectivity 
+is verified after generation.
+
+\textbf{Teacher Model:} A single high-accuracy teacher model 
+is deployed at a fixed node $T \in V$. The teacher is always 
+available as a fallback for requests that exceed the student 
+model's capability. Due to its remote or central location, 
+routing requests to the teacher incurs a higher access cost.
+
+\textbf{Student Models:} A set $S \subset V \setminus \{T\}$ 
+of $k$ lightweight student models are placed at selected edge 
+nodes. Clients preferentially route requests to the nearest 
+student model to minimise access cost, only falling back to 
+the teacher when the student's response is unsatisfactory.
+
+\textbf{Network Distance:} The shortest path distance 
+$d(u, v)$ between any two nodes $u$ and $v$ is computed using 
+Dijkstra's algorithm applied to the weighted graph $G$. An 
+all-pairs distance matrix is pre-computed for efficiency.
+
+Figure~\ref{fig:sysarch} illustrates the edge network system 
+model, showing the teacher node, placed student models, client 
+nodes, and the request routing paths.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.90\textwidth]{Images For File/system_architecture.png}
+\caption{Edge network system model $G=(V,E,W)$: Teacher node 
+$T$ at top, $k$ Student models (blue nodes), and Client nodes 
+(gray). Red arrows show nearest-student routing; dashed arrows 
+show fallback to Teacher model.}
+\label{fig:sysarch}
+\end{figure}
+
+%=============================================================
+%=============================================================
+\section{Problem Formulation}
+%=============================================================
+
+In this section, we formulate the \textbf{Student Model Placement in
+Edge Networks (SMP-EN)} problem using an Integer Linear Programming
+(ILP) framework with the objective of minimizing the total expected
+access cost across all client nodes.
+
+%-------------------------------------------------------------
+\subsection{Network Model}
+%-------------------------------------------------------------
+
+Let the edge network consist of $x$ nodes, $y$ links, $z$ paths,
+and $w$ users:
+
+\begin{align}
+\mathcal{N} &= \{n_1, n_2, \ldots, n_x\} && \text{(set of nodes)} \\
+\mathcal{L} &= \{l_1, l_2, \ldots, l_y\} && \text{(set of links)} \\
+\mathcal{P} &= \{p_1, p_2, \ldots, p_z\} && \text{(set of paths)} \\
+\mathcal{U} &= \{u_1, u_2, \ldots, u_w\} && \text{(set of users)}
+\end{align}
+
+Users may coincide with node locations in the network. A set of
+$k$ student models is defined as
+
+\[
+S = \{s_1, s_2, \ldots, s_k\}, \quad s \in S
+\]
+
+while the teacher model is deployed at a fixed node $n_t$.
+
+%-------------------------------------------------------------
+\subsection{Decision Variables}
+%-------------------------------------------------------------
+
+Let $x_{s,m} \in \{0,1\}$ denote the placement decision variable:
+
+\begin{equation}
+x_{s,m} =
+\begin{cases}
+1 & \text{if student model } s \text{ is placed at node } m \\
+0 & \text{otherwise}
+\end{cases}
+\end{equation}
+
+Let
+
+\[
+P_{n_s,i} \in \{0,1\}
+\]
+
+indicate whether user $u_i$ routes its request to student model
+$s$, and
+
+\[
+P_{n_t,i} \in \{0,1\}
+\]
+
+indicate whether the request is routed to the teacher node $n_t$.
+
+%-------------------------------------------------------------
+\subsection{Cost Components}
+%-------------------------------------------------------------
+
+Following the formulation in \cite{zeng2025acfsmp}, the total cost
+consists of four components.
+
+\textbf{(8) Student Model Placement Cost at node $m$}
+
+\begin{equation}
+C_{\text{place}} =
+\sum_{m \in \mathcal{N}} C_s \cdot P_c
+\end{equation}
+
+where $C_s$ denotes the computational cost of deploying a student
+model and $P_c$ represents the number of student models placed at
+node $m$.
+
+\textbf{(9) User-to-Student Model Bandwidth Cost}
+
+\begin{equation}
+C_{\text{us}} =
+\sum_{u_i \in \mathcal{U}}
+\sum_{s \in S}
+P_{n_s,i} \times BW \times P_{bw}
+\end{equation}
+
+\textbf{(10) Student Model Computational Cost}
+
+\begin{equation}
+C_{\text{comp}} =
+\sum_{m \in \mathcal{N}} C_s \cdot P_c
+\end{equation}
+
+\textbf{(11) User-to-Teacher Model Bandwidth Cost}
+
+\begin{equation}
+C_{\text{ut}} =
+\sum_{u_i \in \mathcal{U}}
+P_{n_t,i} \times BW \times P_{bw}
+\end{equation}
+
+%-------------------------------------------------------------
+\subsection{Objective Function}
+%-------------------------------------------------------------
+
+Since the number of teacher and student models is fixed,
+the placement cost becomes constant and can be ignored in the
+optimization. Therefore, the final objective (Equation 12 in
+\cite{zeng2025acfsmp}) is:
+
+\begin{equation}
+\min \; C_{\text{total}} =
+\sum_{u \in \mathcal{U}}
+\sum_{s \in S}
+x_{s,m}
+\left[
+\alpha \cdot d(u,s)
++
+(1-\alpha) \cdot d(u,n_t)
+\right]
+\label{eq:objective}
+\end{equation}
+
+where
+
+\begin{itemize}
+\item $\alpha = 0.8$ — probability that the student model
+successfully serves the request
+\item $d(u,s)$ — shortest path distance from user $u$ to
+student model $s$
+\item $d(u,n_t)$ — shortest path distance from user $u$
+to the teacher node
+\item $x_{s,m}$ — binary student model placement variable
+\end{itemize}
+\newpage
+%-------------------------------------------------------------
+\subsection{Constraints}
+%-------------------------------------------------------------
+
+\begin{align}
+\sum_{m \in \mathcal{N}} x_{s,m} &= 1 
+\quad \forall s \in S 
+\tag{C1}\label{c1}\\
+
+\sum_{s \in S} x_{s,m} &\le 1 
+\quad \forall m \in \mathcal{N} 
+\tag{C2}\label{c2}\\
+
+\sum_{m \in \mathcal{N}} \sum_{s \in S} x_{s,m} &= k 
+\tag{C3}\label{c3}\\
+
+\sum_{s \in S} P_{n_s,i} &= 1 
+\quad \forall u_i \in \mathcal{U} 
+\tag{C4}\label{c4}\\
+
+x_{s,m} &\in \{0,1\} 
+\tag{C5}\label{c5}
+\end{align}
+
+\noindent These constraints ensure:
+
+\begin{itemize}
+\item \textbf{C1:} Each student model is placed at exactly one node.
+\item \textbf{C2:} At most one student model per node.
+\item \textbf{C3:} Exactly $k$ student models are deployed.
+\item \textbf{C4:} Each user routes to exactly one student model.
+\item \textbf{C5:} Binary placement variables.
+\end{itemize}
+%-------------------------------------------------------------
+\subsection{Simplified Implementation Form}
+%-------------------------------------------------------------
+
+In practice, users route requests to their nearest student model.
+The objective simplifies to
+
+\begin{equation}
+C(S) =
+\sum_{u \in \mathcal{N} \setminus \{T\}}
+w(u)
+\left[
+\alpha \cdot d(u,s^*(u))
++
+(1-\alpha) \cdot d(u,T)
+\right]
+\label{eq:simplified}
+\end{equation}
+
+where
+
+\[
+s^*(u) = \arg\min_{s \in S} d(u,s)
+\]
+
+and the priority-weighted demand is
+
+\begin{equation}
+w(u) =
+\sum_{t \in \mathcal{T}} p(t)\, r(u,t)
+\end{equation}
+
+%-------------------------------------------------------------
+\subsection{NP-Hardness}
+%-------------------------------------------------------------
+
+\textbf{Theorem:} The SMP-EN problem is NP-hard.
+
+\textit{Proof sketch:}
+The SMP-EN problem can be reduced from the uncapacitated facility
+location problem (UFL), which is known to be NP-hard.
+The search space for an exhaustive solution is
+
+\[
+\binom{N-1}{k}
+\]
+
+which for $N=80$ and $k=12$ exceeds $10^{12}$ combinations.
+Therefore, solving the problem exactly becomes computationally
+intractable for large networks. This motivates the use of the
+ACF-SMP greedy approximation algorithm.
+\section{Proposed Algorithm: ACF-SMP}
+
+Since SMP-EN is NP-hard, we adopt the
+\textbf{Average-Cost-First Student Model Placement (ACF-SMP)}
+algorithm~\cite{zeng2025acfsmp} as the placement sub-component
+of PLBS-EN. ACF-SMP is a greedy approximation that iteratively
+selects the edge node offering the maximum marginal reduction
+in total expected access cost.
+
+\subsection{Algorithm Description}
+
+\textbf{Step 1 — Initialisation:}
+The student set is empty and each client node $u$ is assumed
+to be served by the teacher only:
+\begin{equation}
+    S = \emptyset, \qquad
+    d_{\text{best}}(u) \leftarrow d(u,\, T)
+    \quad \forall\; u \in \mathcal{N} \setminus \{T\}
+    \label{eq:init}
+\end{equation}
+
+\textbf{Step 2 — DAC Pre-ranking:}
+Each candidate node $m$ is assigned a Demand-weighted Average
+Cost (DAC) score:
+\begin{equation}
+    \text{DAC}(m) = \sum_{u \in \mathcal{N} \setminus \{T,\,m\}}
+    w(u) \cdot d(m,\, u)
+    \label{eq:dac}
+\end{equation}
+Nodes with lower DAC scores are more centrally located with
+respect to weighted demand and are preferred candidates.
+
+\textbf{Step 3 — Greedy Selection} (Round $r = 1, 2, \ldots, k$)\textbf{:}
+For each candidate $c \in \mathcal{N} \setminus (S \cup \{T\})$,
+compute the marginal gain:
+\begin{equation}
+    \text{gain}(c) = \alpha \sum_{u \in \mathcal{N} \setminus \{T\}}
+    w(u) \cdot \max\!\bigl(0,\;
+    d_{\text{best}}(u) - d(u,\, c)\bigr)
+    \label{eq:gain2}
+\end{equation}
+
+Select the candidate with maximum gain and update:
+\begin{equation}
+    c^* = \arg\max_{c \in \mathcal{N} \setminus (S \cup \{T\})}
+    \text{gain}(c)
+\end{equation}
+\begin{equation}
+    S \leftarrow S \cup \{c^*\}, \qquad
+    d_{\text{best}}(u) \leftarrow
+    \min\!\bigl(d_{\text{best}}(u),\; d(u,\, c^*)\bigr)
+    \quad \forall\; u
+\end{equation}
+
+\textbf{Step 4 — Return:}
+Final placement $S = \{c^*_1, c^*_2, \ldots, c^*_k\}$
+after $k$ rounds.
+
+\subsection{Pseudocode}
+
+\begin{algorithm}
+\caption{ACF-SMP: Average-Cost-First Student Model Placement}
+\label{alg:acfsmp}
+\begin{algorithmic}[1]
+\Require Graph $G=(V,E,W)$, teacher node $T$, number of 
+         student models $k$, demand weights $\{w(u)\}$, 
+         traffic split $\alpha$
+\Ensure  Student placement set $S$
+
+\State $S \leftarrow \emptyset$
+\State $d_{\text{best}}(u) \leftarrow d(u, T)$ 
+       for all $u \in V \setminus \{T\}$
+
+\For{$r = 1$ to $k$}
+    \For{each candidate $c \in V \setminus (S \cup \{T\})$}
+        \State $\text{gain}(c) \leftarrow \alpha 
+               \displaystyle\sum_{u \in V \setminus \{T\}}
+               w(u) \cdot \max(0,\; 
+               d_{\text{best}}(u) - d(u, c))$
+    \EndFor
+    \State $c^* \leftarrow \arg\max_{c}\; \text{gain}(c)$
+    \State $S \leftarrow S \cup \{c^*\}$
+    \State $d_{\text{best}}(u) \leftarrow 
+           \min(d_{\text{best}}(u),\; d(u, c^*))$
+           for all $u \in V \setminus \{T\}$
+\EndFor
+
+\State \Return $S$
+\end{algorithmic}
+\end{algorithm}
+
+\noindent\textbf{Time Complexity:}
+$\mathcal{O}(k \cdot N^2)$, which is polynomial and tractable for all
+tested configurations ($N \leq 80,\; k \leq 12$).
+
+\section{PLBS-EN Framework}
+%============================================================
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.62\textwidth]{Images For File/plbsen_framework_flow.png}
+\caption{PLBS-EN framework pipeline: Four integrated components 
+process the network input to deliver optimized placement, 
+balanced routing, priority scheduling, and evaluation output.}
+\label{fig:framework}
+\end{figure}
+
+%-------------------------------------------------------------
+\subsection{Component 1: Demand-Weighted ACF-SMP Placement}
+%-------------------------------------------------------------
+
+The Average-Cost-First Student Model Placement (ACF-SMP) 
+algorithm~\cite{zeng2025acfsmp} is a greedy approximation that 
+selects $k$ student model locations iteratively. In PLBS-EN, 
+we enhance ACF-SMP by incorporating the priority-weighted node 
+demand $w(u)$ from Equation~\ref{eq:demand}.
+
+\textbf{Initialisation:}
+\begin{equation}
+    S = \emptyset, \qquad 
+    d_{\text{best}}(u) = d(u, T) \quad \forall\, u \in V 
+    \setminus \{T\}
+\end{equation}
+
+\noindent At the start, every client is assumed to be served 
+by the teacher model.
+
+\textbf{Greedy Selection (Round $r = 1$ to $k$):}
+
+For each candidate node $c \in V \setminus (S \cup \{T\})$, 
+compute the marginal gain --- the weighted reduction in access 
+cost if student $c$ is placed next:
+\begin{equation}
+    \text{gain}(c) = \alpha \sum_{u \in V \setminus \{T\}} 
+    w(u) \cdot \max\!\left(0,\; d_{\text{best}}(u) 
+    - d(u,\, c)\right)
+    \label{eq:gain}
+\end{equation}
+
+Select the candidate with maximum gain:
+\begin{equation}
+    c^* = \arg\max_{c \in V \setminus (S \cup \{T\})}\; 
+    \text{gain}(c)
+\end{equation}
+
+Update the placement set and best distances:
+\begin{equation}
+    S \leftarrow S \cup \{c^*\}, \qquad 
+    d_{\text{best}}(u) \leftarrow 
+    \min\!\left(d_{\text{best}}(u),\; d(u, c^*)\right) 
+    \quad \forall\; u
+\end{equation}
+
+After $k$ rounds, the final student set $S = 
+\{c^*_1, c^*_2, \ldots, c^*_k\}$ is returned. The time 
+complexity is $\mathcal{O}(k \cdot N^2)$.
+
+\textbf{DAC Score:} The Demand-weighted Average Cost score 
+of a candidate node $m$ is used for initial ranking:
+\begin{equation}
+    \text{DAC}(m) = \sum_{u \in V \setminus \{T, m\}} 
+    w(u) \cdot d(m,\, u)
+\end{equation}
+Nodes with lower DAC scores are more centrally located with 
+respect to the weighted demand and are preferred candidates.
+
+%-------------------------------------------------------------
+\subsection{Component 2: Load-Balanced Routing (LBR)}
+%-------------------------------------------------------------
+
+After placement, each client node $u$ is initially assigned to 
+its nearest student model:
+\begin{equation}
+    \text{route}(u) = \arg\min_{s \in S}\; d(u, s)
+\end{equation}
+
+The request load at each student model $s$ is:
+\begin{equation}
+    L(s) = \sum_{\{u\,:\,\text{route}(u)=s\}} 
+    r_{\text{total}}(u)
+\end{equation}
+
+A dynamic load threshold based on the average load is computed:
+\begin{equation}
+    \theta = \left\lfloor \frac{\sum_{u} 
+    r_{\text{total}}(u)}{k} \times 1.3 \right\rfloor
+\end{equation}
+
+This threshold allows each student model to handle up to 30\% 
+more than the average load before triggering a redirect. For 
+each overloaded node $u$ where $L(\text{route}(u)) > \theta$, 
+the routing is corrected:
+
+\begin{equation}
+    \text{route}(u) \leftarrow \arg\min_{\substack{s \in S 
+    \\ L(s) \leq \theta}} d(u, s)
+\end{equation}
+
+This incurs a slightly longer access path but ensures no single 
+student model becomes a performance bottleneck.
+
+%-------------------------------------------------------------
+\subsection{Component 3: Priority-Aware Scheduling (PSA)}
+%-------------------------------------------------------------
+
+At each student model node, incoming requests are managed 
+using a \textbf{min-heap priority queue} ordered by subscription 
+tier priority level. Lower priority level values correspond to 
+higher service urgency (Diamond = P1 is served first).
+
+\textbf{Request Wait Time:}
+\begin{equation}
+    \text{wait}(r) = \text{start\_time}(r) 
+    - \text{arrival\_time}(r)
+    \label{eq:wait}
+\end{equation}
+
+\textbf{Average Wait Time per Tier:}
+\begin{equation}
+    W(t) = \frac{1}{|R_t|} \sum_{r \in R_t} \text{wait}(r)
+    \label{eq:avgwait}
+\end{equation}
+
+\noindent where $R_t$ is the set of all requests from tier $t$ 
+across all student models.
+
+\textbf{Priority Guarantee:}
+\begin{equation}
+    W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold}) 
+    < W(\text{Silver}) < W(\text{Free})
+\end{equation}
+
+\textbf{Priority Gain} measures how much faster tier $t$ is 
+served compared to the Free tier baseline:
+\begin{equation}
+    \Delta(t) = W(\text{Free}) - W(t) \quad [\text{seconds}]
+\end{equation}
+
+Figure~\ref{fig:psa} illustrates the priority scheduling 
+mechanism, showing how all five tiers enter the shared queue 
+and are dispatched in strict priority order.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.80\textwidth]{Images For File/priority_scheduling_diagram.png}
+\caption{Priority-Aware Scheduling (PSA): All incoming requests 
+enter the min-heap priority queue at the student model node. 
+Diamond (P1) requests are always dispatched first, and Free 
+(P5) requests last, enforcing subscription-based QoS.}
+\label{fig:psa}
+\end{figure}
+
+%-------------------------------------------------------------
+\subsection{Component 4: Dual-Scenario Evaluation}
+%-------------------------------------------------------------
+
+The PLBS-EN framework is evaluated under two realistic request 
+scenarios that represent different real-world traffic conditions:
+
+\textbf{Scenario 1 --- Fixed Load:}
+Each client node generates exactly 20 requests, evenly 
+distributed across all five tiers (4 requests per tier). 
+This models a uniform, predictable traffic environment. 
+Node weights $w(u)$ are approximately equal for all nodes.
+\begin{equation}
+    r(u, t) = 4 \quad \forall\; u \in V \setminus \{T\},\; 
+    t \in \mathcal{T}
+\end{equation}
+
+\textbf{Scenario 2 --- Variable Load:}
+Each client node generates a random number of requests 
+in the range $[10, 20]$, distributed across tiers with 
+any remainder assigned to higher-priority tiers first. 
+This models a heterogeneous, real-world traffic environment 
+where nodes have different demand intensities.
+\begin{equation}
+    r_{\text{total}}(u) \sim \text{Uniform}[10,\; 20] \quad 
+    \forall\; u
+\end{equation}
+
+Both scenarios are evaluated across all 16 combinations of 
+$N \in \{20, 40, 60, 80\}$ and $k \in \{3, 6, 9, 12\}$, 
+giving \textbf{32 total simulation configurations}. Each 
+configuration uses a fixed random seed (42) for reproducibility.
+
+
+% In this way, post-processing functions as a translation device between the output of the models and the legal reality as the entities extracted have to be in the form that accords with the structure and format of the judicial documents.

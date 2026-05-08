@@ -1,0 +1,62 @@
+%\chapter{Introduction}
+%\vspace{-1cm}
+%\noindent \rule{6.6in}{0.01in}
+
+
+\section{Introduction}\label{Chapter_1_Motivation}
+
+\noindent The remarkable success of large language models (LLMs) such as ChatGPT and DeepSeek has sparked significant demand for their widespread deployment across diverse domains. These models deliver high accuracy and generalizability; however, their massive computational requirements make direct deployment on resource-constrained edge devices largely infeasible. As edge computing continues to grow in importance for latency-sensitive IoT and real-time inference applications, the challenge of intelligently deploying AI models across distributed edge networks has become a critical area of research.
+
+\noindent Knowledge distillation has emerged as a powerful solution to bridge this gap. The technique involves training a smaller, domain-specific \textit{student model} by leveraging the outputs of a larger, high-performing \textit{teacher model}. The student model is significantly more compact and computationally efficient while preserving much of the teacher's inference quality. In an edge network setting, multiple student models are placed at geographically distributed edge nodes to serve local client requests, while the centralized teacher model handles more complex tasks that exceed the student's capability. This paradigm allows intelligent inference to be performed closer to the data source, thereby reducing communication latency and bandwidth consumption.
+
+\noindent However, placing student models in an edge network is non-trivial. Edge networks consist of a large number of heterogeneous nodes connected through links with varying communication costs. Client nodes --- representing IoT devices, sensors, or end-users --- generate inference requests that must be routed to the nearest student model to minimize access cost. Different clients generate requests with varying levels of urgency and service priority depending on their subscription tier. For instance, premium subscribers (\textit{Diamond, Platinum}) expect faster response times compared to basic users (\textit{Free, Silver}). The challenge therefore arises in determining: \textit{where to place the $k$ student models such that the total expected client access cost is minimized, while ensuring that high-priority requests receive preferential treatment?}
+
+\noindent This work is motivated by the foundational study of Zeng et al.~\cite{zeng2025acfsmp}, which formulated the \textbf{Student Model Placement in Edge Networks (SMP-EN)} problem and proposed the \textbf{Average-Cost-First Student Model Placement (ACF-SMP)} algorithm --- a greedy approximation that iteratively selects placement nodes by maximizing the marginal gain in cost reduction. The study demonstrated that SMP-EN is NP-hard and that ACF-SMP outperforms benchmark placement strategies by an average of 12.64\% in expected access cost.
+
+\noindent Building upon this foundation, the present project proposes 
+\textbf{PLBS-EN} (\textit{Priority-aware Load-Balanced Student Model 
+Placement in Edge Networks}), a unified framework that extends the 
+original SMP-EN problem with four key contributions. First, 
+demand-weighted node prioritization is incorporated into the ACF-SMP 
+placement, where the node weight $w(u)$ is computed from subscription 
+tier priorities, making the placement tier-aware. Second, a 
+\textbf{Load-Balanced Routing (LBR)} mechanism is introduced to prevent 
+any single student model from being overloaded --- a dynamic threshold 
+based on average network load redirects overflow requests to the 
+next-nearest available student model. Third, a \textbf{Priority-Aware 
+Scheduling (PSA)} module is incorporated at each student model node, 
+processing requests via a min-heap priority queue ordered by subscription 
+tier, ensuring Diamond and Platinum subscribers are always served before 
+Silver and Free subscribers regardless of arrival order. Fourth, a 
+\textbf{dual-scenario evaluation} is conducted across $N \in 
+\{20,40,60,80\}$ nodes and $k \in \{3,6,9,12\}$ student models under 
+both fixed and variable request loads --- 32 configurations providing 
+comprehensive performance analysis beyond the base paper.
+
+
+\section{Motivation}\label{Chapter-1-Motivation}
+
+
+\noindent The rapid proliferation of IoT devices and edge computing infrastructure has created an unprecedented demand for intelligent, low-latency AI inference at the network edge. While large language models offer superior accuracy, deploying them directly on edge nodes is impractical due to their enormous memory and computational requirements. This gap motivates the use of knowledge distillation, where a compact student model is derived from a powerful teacher model and deployed locally at edge nodes to serve client requests efficiently.
+
+\noindent Despite the promise of student models, their placement in edge networks presents a fundamental optimization challenge. In a network of $N$ nodes connected by links of varying costs, the selection of $k$ nodes to host student models directly governs the total expected access cost for all clients. A poor placement strategy forces clients to travel longer network paths to reach the nearest student model, increasing latency and bandwidth consumption. While the teacher model is always available as a fallback, routing all requests to it defeats the purpose of edge deployment.
+
+\noindent The motivation for this work arises from three critical observations:
+
+\begin{enumerate}
+
+\item \textbf{Suboptimal Placement is Costly:} Random or compute-power-based placement of student models ignores the actual spatial distribution of client demand, leading to unnecessarily high access costs. A demand-aware placement algorithm that considers both network topology and request weights can significantly reduce the total cost, as addressed in the proposed \textbf{PLBS-EN} framework, 
+which uses ACF-SMP~\cite{zeng2025acfsmp} as its 
+demand-aware placement sub-component.
+}.
+
+\item \textbf{Load Imbalance Degrades Performance:} In nearest-first routing, student models located near clusters of high-traffic nodes become overloaded while others remain underutilized. This imbalance increases queuing delays for all clients routed to the overloaded model, regardless of their subscription tier. A load-aware routing correction is therefore essential to ensure fair and efficient utilization of all placed student models.
+
+\item \textbf{Priority Fairness is Ignored in Prior Work:} Existing student model placement studies treat all client requests uniformly. In practice, clients subscribe to different service tiers and have varying quality-of-service (QoS) expectations. Premium subscribers (\textit{Diamond, Platinum}) pay for faster response and must not be made to wait behind low-priority (\textit{Free}) requests in a FIFO queue. A priority-aware scheduling mechanism is therefore necessary to enforce subscription-based service differentiation at each student model.
+
+\end{enumerate}
+
+\noindent These observations collectively motivate the design of a comprehensive edge AI placement framework that jointly optimizes student model placement, load-balanced routing, and priority-aware request scheduling which is precisely the objective of the proposed 
+\textbf{PLBS-EN} (\textit{Priority-aware Load-Balanced 
+Student Model Placement in Edge Networks}) framework.
+.

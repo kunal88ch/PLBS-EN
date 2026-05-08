@@ -1,0 +1,1117 @@
+\documentclass [xcolor=svgnames, t] {beamer} 
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs, comment} 
+\usepackage[absolute, overlay]{textpos} 
+\usepackage{pgfpages}
+\usepackage[font=footnotesize]{caption}
+\useoutertheme{infolines} 
+\usepackage{ragged2e}
+\setbeamertemplate{caption}[numbered]
+
+\usetheme{Madrid}
+\definecolor{myuniversity}{RGB}{56, 28, 0}
+\definecolor{brownbrown}{RGB}{56, 28, 0}
+\definecolor{brownred}{RGB}{228, 0, 43}
+\usecolortheme[named=myuniversity]{structure}
+
+\setbeamercolor{title in head/foot}{bg=brownred, fg=brownbrown}
+\setbeamercolor{author in head/foot}{bg=myuniversity}
+\setbeamertemplate{page number in head/foot}{}
+\usepackage{csquotes}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[makeroom]{cancel}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{textpos}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc, positioning}
+
+\setbeamertemplate{bibliography item}[text]
+\apptocmd{\thebibliography}{\justifying}{}{} 
+
+\title[PLBS-EN]{A Cost-Optimization Approach of Placing Student Models in Edge Networks}
+\author[Kunal (2021IMT058)]{Kunal\\[4mm]{\small Roll No: 2021IMT058\\Supervisor: Dr. Deepti Mehrotra}}
+\titlegraphic{\includegraphics[height=2.0cm]{logo.pdf}}
+\institute[2021IMT058]{ABV-IIITM, Gwalior}
+
+\date{\today}
+
+\addtobeamertemplate{navigation symbols}{}{%
+    \usebeamerfont{footline}%
+    \usebeamercolor[fg]{footline}%
+    \hspace{1em}%
+    \insertframenumber/\inserttotalframenumber
+} 
+
+\begin{document}
+
+%============================================================
+%  SLIDE 1 — TITLE
+%============================================================
+\begin{frame}
+\maketitle
+\end{frame}
+
+\justifying
+
+%============================================================
+%  SLIDE 2 — TABLE OF CONTENTS
+%============================================================
+\begin{frame}
+\frametitle{Table of Contents}
+\tableofcontents
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 3 — INTRODUCTION (1): Background
+%============================================================
+\begin{frame}[t]\frametitle{Introduction}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\small
+\begin{itemize}
+    \item LLMs like \textbf{ChatGPT} and \textbf{DeepSeek} deliver high accuracy but need \textbf{massive compute}.
+
+    \vspace{0.1cm}
+
+    \item Direct deployment on edge devices is \textbf{infeasible} due to memory and power constraints.
+
+    \vspace{0.1cm}
+
+    \item \textbf{Edge computing} is critical for latency-sensitive IoT applications (autonomous vehicles, smart healthcare, industrial monitoring).
+
+    \vspace{0.1cm}
+
+    \item \textbf{Knowledge Distillation} solves this: a large \textit{teacher} trains a compact \textit{student} model.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    box/.style={draw, rounded corners=4pt, minimum width=2.2cm,
+                minimum height=0.7cm, align=center, font=\scriptsize,
+                line width=0.6pt},
+    arr/.style={->, thick},
+]
+% Cloud
+\node[box, fill=red!15, minimum width=3cm, minimum height=1cm]
+    (cloud) at (0, 4) {\textbf{Cloud}\\LLMs (GPT, DeepSeek)\\High accuracy, heavy};
+% Problem
+\node[font=\scriptsize, text=red!70!black] at (0, 3.1) {\textbf{Too heavy for edge!}};
+% KD arrow
+\node[box, fill=orange!15, minimum width=3cm]
+    (kd) at (0, 2.2) {\textbf{Knowledge Distillation}\\Teacher $\to$ Student};
+\draw[arr, red!50] (cloud) -- (kd);
+% Student
+\node[box, fill=green!20, minimum width=3cm]
+    (student) at (0, 1.0) {\textbf{Student Model}\\Compact, fast, local};
+\draw[arr, green!60!black] (kd) -- (student);
+% Edge
+\node[box, fill=blue!10, minimum width=3cm]
+    (edge) at (0, -0.2) {\textbf{Edge Network}\\Low latency serving};
+\draw[arr, blue!50] (student) -- (edge);
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 4 — INTRODUCTION (2): Knowledge Distillation
+%============================================================
+\begin{frame}[t]\frametitle{Introduction --- Knowledge Distillation in Edge Networks}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\small
+\begin{itemize}
+    \item In knowledge distillation, a powerful \textbf{teacher model} (cloud-based) transfers its learned knowledge to a smaller \textbf{student model}.
+
+    \vspace{0.1cm}
+
+    \item The student model is \textbf{compact enough} to run on resource-constrained edge nodes while retaining most of the teacher's accuracy.
+
+    \vspace{0.1cm}
+
+    \item Multiple student models are \textbf{deployed across the edge network} so that client requests are served locally with minimal latency.
+
+    \vspace{0.1cm}
+
+    \item The teacher remains available as a \textbf{fallback} for complex queries that exceed the student's capability.
+
+    \vspace{0.1cm}
+
+    \item Widely used in: \textit{smart healthcare, autonomous driving, industrial IoT, video surveillance}.
+\end{itemize}
+
+\vspace{0.15cm}
+\begin{block}{Scope of This Project}
+We assume student models are already trained. This project focuses on \textbf{where to place} them in the edge network to minimize cost.
+\end{block}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    box/.style={draw, rounded corners=5pt, minimum width=3cm,
+                minimum height=0.8cm, align=center, font=\scriptsize,
+                line width=0.6pt},
+    arr/.style={->, thick},
+]
+\node[box, fill=red!15, minimum height=1.2cm]
+    (teacher) at (0, 4) {\textbf{Teacher Model}\\Large, accurate\\(Cloud / Server)};
+\node[font=\scriptsize\bfseries, text=orange!70!black] at (0, 2.9)
+    {Knowledge Distillation};
+\draw[arr, orange!60, line width=1.5pt] (teacher.south) -- ++(0, -0.7);
+\node[box, fill=green!20] (s1) at (-1.8, 1.5) {\textbf{Student 1}\\Edge Node A};
+\node[box, fill=green!20] (s2) at (0, 1.5) {\textbf{Student 2}\\Edge Node B};
+\node[box, fill=green!20] (s3) at (1.8, 1.5) {\textbf{Student 3}\\Edge Node C};
+\draw[arr, orange!50] (0, 2.2) -- (s1.north);
+\draw[arr, orange!50] (0, 2.2) -- (s2.north);
+\draw[arr, orange!50] (0, 2.2) -- (s3.north);
+% IoT devices
+\node[box, fill=blue!10, minimum width=1.5cm, font=\tiny]
+    (d1) at (-1.8, 0.2) {IoT Devices};
+\node[box, fill=blue!10, minimum width=1.5cm, font=\tiny]
+    (d2) at (0, 0.2) {IoT Devices};
+\node[box, fill=blue!10, minimum width=1.5cm, font=\tiny]
+    (d3) at (1.8, 0.2) {IoT Devices};
+\draw[arr, blue!40] (d1) -- (s1);
+\draw[arr, blue!40] (d2) -- (s2);
+\draw[arr, blue!40] (d3) -- (s3);
+\node[font=\tiny, text=green!50!black] at (0, 0.85) {Local inference};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Motivation}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 5 — MOTIVATION (with visual comparison)
+%============================================================
+\begin{frame}[t]\frametitle{Motivation}
+\small
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\textbf{\textcolor{red!70!black}{Random Placement}}\\[4pt]
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    nd/.style={draw, circle, minimum size=0.5cm, font=\tiny, line width=0.5pt},
+    arr/.style={->, thick, red!50},
+]
+\node[nd, fill=green!20] (s1) at (0, 2) {S};
+\node[nd, fill=green!20] (s2) at (0.5, 1.8) {S};
+\node[nd, fill=blue!15] (c1) at (3, 2.5) {C};
+\node[nd, fill=blue!15] (c2) at (3.5, 1.5) {C};
+\node[nd, fill=blue!15] (c3) at (3, 0.5) {C};
+\draw[arr] (c1) -- (s1) node[midway, above, font=\tiny] {35};
+\draw[arr] (c2) -- (s2) node[midway, above, font=\tiny] {28};
+\draw[arr] (c3) -- (s1) node[midway, below, font=\tiny] {40};
+\node[font=\scriptsize, text=red!70!black] at (1.7, -0.3) {Long paths, high cost};
+\node[font=\scriptsize, text=red!70!black] at (1.7, -0.8) {Students clustered!};
+\end{tikzpicture}
+}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\textbf{\textcolor{green!50!black}{ACF-SMP Placement}}\\[4pt]
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    nd/.style={draw, circle, minimum size=0.5cm, font=\tiny, line width=0.5pt},
+    arr/.style={->, thick, green!60!black},
+]
+\node[nd, fill=green!20] (s1) at (0.5, 2) {S};
+\node[nd, fill=green!20] (s2) at (3, 1) {S};
+\node[nd, fill=blue!15] (c1) at (0, 0.8) {C};
+\node[nd, fill=blue!15] (c2) at (1.5, 1.5) {C};
+\node[nd, fill=blue!15] (c3) at (3.5, 2) {C};
+\draw[arr] (c1) -- (s1) node[midway, left, font=\tiny] {5};
+\draw[arr] (c2) -- (s1) node[midway, above, font=\tiny] {7};
+\draw[arr] (c3) -- (s2) node[midway, right, font=\tiny] {4};
+\node[font=\scriptsize, text=green!50!black] at (1.7, -0.3) {Short paths, low cost};
+\node[font=\scriptsize, text=green!50!black] at (1.7, -0.8) {Students spread!};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\small
+\textbf{Three critical gaps in prior work:}
+\begin{enumerate}
+    \item \textbf{Suboptimal Placement:} Random/compute-first ignores demand distribution $\to$ high cost.
+    \item \textbf{Load Imbalance:} Nearest-first routing overloads popular students $\to$ queuing delays.
+    \item \textbf{No Priority Fairness:} All requests treated equally $\to$ Diamond waits behind Free.
+\end{enumerate}
+\end{frame}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Literature Survey}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE — LITERATURE SURVEY (Table)
+%============================================================
+\begin{frame}[t]\frametitle{Literature Survey}
+\centering
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|p{3.2cm}|p{1.8cm}|p{4.5cm}|p{4.5cm}|}
+\hline
+\textbf{Paper} & \textbf{Venue} & \textbf{Contribution} & \textbf{Shortcoming} \\
+\hline
+\rowcolor{green!8}
+ACF-SMP (Zeng et al.) & IEEE WCCCT 2025 & SMP-EN formulation; greedy ACF-SMP; 12.64\% cost reduction & No priority scheduling, no load balancing \\
+\hline
+Edge LLM & IEEE Edge 2024 & Adaptive quantization, VDF scheduling for edge inference & Single-server only; no multi-model placement \\
+\hline
+Collaborative Training & IEEE TMC 2023 & Collaborative adapter training across mobile--edge & Training-focused; ignores placement \& access cost \\
+\hline
+LLM Active Reasoning & IEEE INFOCOM 2024 & Active reasoning-based task offloading & DRL expensive; no priority scheduling \\
+\hline
+Microservice Placement & IEEE ICDCS 2024 & RAG-based LLM reasoning; 39.5\% latency reduction & For microservices, not AI model placement \\
+\hline
+Priority-Aware Scheduling & IEEE Access 2023 & Priority queue for heterogeneous edge tasks & Scheduling only; no placement optimization \\
+\hline
+LB for DL Inference & ACM MobiCom 2022 & Distributed load balancing; 28\% faster response & LB independent of model placement \\
+\hline
+\end{tabular}
+}
+
+\vspace{0.2cm}
+\scriptsize
+\textbf{Key observation:} No prior work \textbf{simultaneously} addresses placement + load balancing + priority scheduling.
+\end{frame}
+
+
+%============================================================
+%  SLIDE — RESEARCH GAPS
+%============================================================
+\begin{frame}[t]\frametitle{Research Gaps}
+\small
+\begin{enumerate}
+    \item \textbf{No Priority Integration in Placement:}\\[2pt]
+    Existing placement work treats all client requests \textbf{uniformly} --- ignoring that Diamond subscribers need faster service than Free users. Node demand weights $w(u)$ do not reflect subscription tier priorities.
+
+    \vspace{0.25cm}
+
+    \item \textbf{No Joint Placement + Load-Balanced Routing:}\\[2pt]
+    Load balancing and model placement are studied \textbf{independently}. No work jointly optimizes \textit{where} to place models and \textit{how} to route requests to prevent overloading individual student models.
+
+    \vspace{0.25cm}
+
+    \item \textbf{No Variable-Load Evaluation:}\\[2pt]
+    Existing studies assume \textbf{uniform request loads} across all nodes. Real-world traffic is heterogeneous --- evaluation under both \textbf{fixed} and \textbf{variable} request scenarios across a comprehensive range of $N$ and $k$ is missing.
+\end{enumerate}
+
+\vspace{0.15cm}
+\centering
+\begin{block}{\centering Our Contribution}
+\centering\small PLBS-EN addresses \textbf{all three gaps} in a unified framework.
+\end{block}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Problem Formulation}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 6 — NETWORK MODEL (with graph visual)
+%============================================================
+\begin{frame}[t]\frametitle{Problem Formulation --- Network Model}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Graph:} $G = (V, E, W)$ --- Erd\H{o}s--R\'{e}nyi mesh
+    \begin{itemize}\setlength{\itemsep}{1pt}
+        \item $V = \{v_0, \dots, v_{N-1}\}$ --- $N$ edge nodes
+        \item $W(u,v) \in [1, 20]$ --- link cost
+        \item $d(u,v)$ via Dijkstra shortest path
+    \end{itemize}
+
+    \item \textbf{Models:}
+    \begin{itemize}\setlength{\itemsep}{1pt}
+        \item 1 \textbf{Teacher} $T$ --- fixed at cloud
+        \item $k$ \textbf{Students} $S$ --- to be optimally placed
+    \end{itemize}
+
+    \item \textbf{Traffic split:}
+    $\alpha{=}0.8$ $\to$ student, \; $0.2$ $\to$ teacher
+
+    \item \textbf{Node demand weight:}
+    $w(u) = \sum_{t} p(t) \times r(u, t)$\\[2pt]
+    {\tiny (e.g.\ 4 req/tier $\times$ (5+4+3+2+1) = 60)}
+\end{itemize}
+\end{column}
+\begin{column}{0.49\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    nd/.style={draw, circle, minimum size=0.65cm, font=\scriptsize\bfseries, line width=0.6pt},
+    arr/.style={-, semithick, gray!60},
+]
+\node[nd, fill=red!20] (n0) at (2, 3.8) {T};
+\node[nd, fill=blue!15] (n1) at (0, 2.5) {1};
+\node[nd, fill=green!25] (n2) at (1.5, 2) {S};
+\node[nd, fill=blue!15] (n3) at (3, 2.5) {3};
+\node[nd, fill=blue!15] (n4) at (4, 1.5) {4};
+\node[nd, fill=green!25] (n5) at (0.5, 0.5) {S};
+\node[nd, fill=blue!15] (n6) at (2.5, 0.3) {6};
+\node[nd, fill=blue!15] (n7) at (3.8, 0) {7};
+\draw[arr] (n0) -- node[font=\tiny, left] {15} (n1);
+\draw[arr] (n0) -- node[font=\tiny, right] {10} (n3);
+\draw[arr] (n1) -- node[font=\tiny, above] {8} (n2);
+\draw[arr] (n2) -- node[font=\tiny, above] {12} (n3);
+\draw[arr] (n3) -- node[font=\tiny, right] {7} (n4);
+\draw[arr] (n1) -- node[font=\tiny, left] {6} (n5);
+\draw[arr] (n2) -- node[font=\tiny, left] {9} (n6);
+\draw[arr] (n5) -- node[font=\tiny, below] {11} (n6);
+\draw[arr] (n6) -- node[font=\tiny, below] {5} (n7);
+\draw[arr] (n4) -- node[font=\tiny, right] {14} (n7);
+\node[font=\tiny, anchor=west] at (-0.5, -0.6)
+    {\textcolor{red!60}{$\blacksquare$} Teacher \;
+     \textcolor{green!50!black}{$\blacksquare$} Student \;
+     \textcolor{blue!50}{$\blacksquare$} Client};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 7 — REQUEST MODEL + COST EQUATION
+%============================================================
+\begin{frame}[t]\frametitle{Problem Formulation --- Request Model \& Cost}
+\small
+
+\textbf{Five subscription tiers:}
+\vspace{0.1cm}
+
+\begin{table}[h!]
+\centering
+\renewcommand{\arraystretch}{1.1}
+\scriptsize
+\begin{tabular}{|l|c|c|l|}
+\hline
+\textbf{Tier} & \textbf{Priority} & \textbf{Weight $p(t)$} & \textbf{Service Level} \\
+\hline
+\rowcolor{red!8} Diamond  & P1 & 5 & CRITICAL (served first) \\
+\rowcolor{orange!8} Platinum & P2 & 4 & ULTRA\_HIGH \\
+\rowcolor{yellow!8} Gold     & P3 & 3 & HIGH \\
+\rowcolor{green!8} Silver   & P4 & 2 & MEDIUM \\
+\rowcolor{blue!8} Free     & P5 & 1 & LOW (served last) \\
+\hline
+\end{tabular}
+\end{table}
+
+\vspace{0.2cm}
+
+\textbf{Optimization Objective:} Minimize total expected access cost:
+\[
+    \boxed{C(S) = \sum_{u \in V \setminus \{T\}} w(u) \cdot 
+    \Big[\alpha \cdot d(u, s^*(u)) + (1{-}\alpha) \cdot d(u, T)\Big]}
+\]
+where $s^*(u) = \arg\min_{s \in S} d(u, s)$ is the nearest student.
+
+\vspace{0.15cm}
+
+\textbf{Node demand:} $w(u) = \sum_t p(t) \times r(u,t)$
+\quad\textit{(e.g.\ 4 req/tier $\times$ weights 5+4+3+2+1 = 60)}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 8 — NP-HARD
+%============================================================
+\begin{frame}\frametitle{SMP-EN is NP-Hard}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\begin{itemize}
+    \item Student Model Placement (SMP-EN) is proven \textbf{NP-hard} via reduction from the Uncapacitated Facility Location Problem.
+
+    \vspace{0.2cm}
+
+    \item \textbf{Brute-force:} $\binom{N-1}{k}$ placements
+    \begin{itemize}
+        \item $N{=}80, k{=}12$: $\approx 10^{14}$
+        \item \textbf{Infeasible!}
+    \end{itemize}
+
+    \vspace{0.2cm}
+
+    \item \textbf{Solution:} Greedy ACF-SMP
+    \begin{itemize}
+        \item Time: $O(k \cdot N^2)$
+        \item Guarantee: $(1 - 1/e) \approx 63\%$ approximation (submodular gain)
+    \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\draw[fill=red!10, rounded corners=5pt] (0,0) rectangle (4, 4);
+\node[font=\large\bfseries, text=red!60!black] at (2, 3.5) {Brute Force};
+\node[font=\scriptsize] at (2, 2.8) {$N=20, k=3$: 969 combos};
+\node[font=\scriptsize] at (2, 2.3) {$N=40, k=6$: 3.8M combos};
+\node[font=\scriptsize] at (2, 1.8) {$N=60, k=9$: 14B combos};
+\node[font=\scriptsize, text=red!70!black] at (2, 1.1) {\textbf{$N=80, k=12$:}};
+\node[font=\Large\bfseries, text=red!70!black] at (2, 0.4) {$\approx 10^{14}$};
+\draw[fill=green!15, rounded corners=5pt] (4.5,0) rectangle (8.5, 4);
+\node[font=\large\bfseries, text=green!50!black] at (6.5, 3.5) {ACF-SMP};
+\node[font=\scriptsize] at (6.5, 2.8) {$N=20, k=3$: 1,200 ops};
+\node[font=\scriptsize] at (6.5, 2.3) {$N=40, k=6$: 9,600 ops};
+\node[font=\scriptsize] at (6.5, 1.8) {$N=60, k=9$: 32,400 ops};
+\node[font=\scriptsize, text=green!50!black] at (6.5, 1.1) {\textbf{$N=80, k=12$:}};
+\node[font=\Large\bfseries, text=green!50!black] at (6.5, 0.4) {76,800 ops};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Objectives}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE — OBJECTIVES
+%============================================================
+\begin{frame}[t]\frametitle{Objectives}
+\small
+\begin{enumerate}
+    \item \textbf{Demand-Weighted Student Model Placement:}\\
+    Implement ACF-SMP with priority-weighted node demand $w(u)$ to minimize total expected access cost $C(S)$ across all client nodes.
+
+    \vspace{0.15cm}
+
+    \item \textbf{Load-Balanced Routing (LBR):}\\
+    Design a dynamic threshold-based mechanism that prevents any student model from being overloaded beyond $130\%$ of average network load.
+
+    \vspace{0.15cm}
+
+    \item \textbf{Priority-Aware Scheduling (PSA):}\\
+    Implement min-heap priority queue at each student model guaranteeing $W_{\text{Dia}} < W_{\text{Plat}} < \cdots < W_{\text{Free}}$.
+
+    \vspace{0.15cm}
+
+    \item \textbf{Dual-Scenario Evaluation:}\\
+    Test under Scenario~1 (fixed 20 req/node) and Scenario~2 (variable 10--20 req/node) across $N \in \{20,40,60,80\}$, $k \in \{3,6,9,12\}$.
+
+    \vspace{0.15cm}
+
+    \item \textbf{Comparative Analysis:}\\
+    Compare PLBS-EN vs Random (R-SMP) and CPF-SMP using 4 metrics: cost, improvement \%, wait time, priority gain.
+\end{enumerate}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Proposed Methodology}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 9 — PLBS-EN FRAMEWORK OVERVIEW
+%============================================================
+\begin{frame}\frametitle{Proposed Methodology --- PLBS-EN Framework}
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    comp/.style={draw, rounded corners=8pt, minimum width=4cm,
+                 minimum height=1.8cm, align=center, font=\small,
+                 line width=1pt},
+    arr/.style={->, very thick},
+    lbl/.style={font=\tiny, text=gray!60!black},
+]
+% Input
+\node[comp, fill=gray!10, minimum width=3cm, minimum height=1.2cm]
+    (input) at (-5, 0) {\textbf{Input}\\[2pt]\scriptsize Network $G$, $k$, $\alpha$\\demands $w(u)$};
+
+% Component 1
+\node[comp, fill=green!15] (acf) at (0, 0)
+    {\textbf{Component 1}\\[2pt]\textbf{ACF-SMP}\\[2pt]
+     \scriptsize Greedy Placement\\$O(k \cdot N^2)$};
+
+% Component 2
+\node[comp, fill=orange!15] (lbr) at (5.5, 0)
+    {\textbf{Component 2}\\[2pt]\textbf{LBR}\\[2pt]
+     \scriptsize Load-Balanced\\Routing};
+
+% Component 3
+\node[comp, fill=blue!12] (psa) at (11, 0)
+    {\textbf{Component 3}\\[2pt]\textbf{PSA}\\[2pt]
+     \scriptsize Priority-Aware\\Scheduling};
+
+% Output
+\node[comp, fill=gray!10, minimum width=3cm, minimum height=1.2cm]
+    (output) at (16, 0) {\textbf{Output}\\[2pt]\scriptsize Optimized cost\\Fair wait times};
+
+% Arrows
+\draw[arr, green!60!black] (input) -- (acf)
+    node[midway, above, lbl] {};
+\draw[arr, green!60!black] (acf) -- (lbr)
+    node[midway, above, lbl] {$S = \{s_1, \dots, s_k\}$};
+\draw[arr, orange!70!black] (lbr) -- (psa)
+    node[midway, above, lbl] {route$(u)$ balanced};
+\draw[arr, blue!50] (psa) -- (output)
+    node[midway, above, lbl] {Tier-ordered service};
+
+% Bottom labels
+\node[font=\tiny, text=green!50!black] at (0, -1.5) {WHERE to place?};
+\node[font=\tiny, text=orange!60!black] at (5.5, -1.5) {HOW to route?};
+\node[font=\tiny, text=blue!50!black] at (11, -1.5) {WHO to serve first?};
+\end{tikzpicture}
+}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 10 — ACF-SMP ALGORITHM
+%============================================================
+\begin{frame}[t]\frametitle{Component 1: Demand-Weighted ACF-SMP Placement}
+\scriptsize
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\textbf{Step 1 --- Initialise:}\\[2pt]
+$S = \emptyset$, \;\; $d_{\text{best}}(u) = d(u, T) \;\;\forall\, u$\\
+{\tiny (All clients initially served by teacher)}
+
+\vspace{0.15cm}
+
+\textbf{Step 2 --- Greedy Selection ($k$ rounds):}\\[2pt]
+For each candidate $c \in V \setminus (S \cup \{T\})$:
+\[
+    \text{gain}(c) = \alpha \!\sum_{u} w(u) \cdot \max\!\big(0,\, d_{\text{best}}(u) {-} d(u, c)\big)
+\]
+\vspace{-0.3cm}
+Pick: $c^* = \arg\max_c \;\text{gain}(c)$
+
+\vspace{0.1cm}
+
+\textbf{Step 3 --- Update:}\\[2pt]
+$S \leftarrow S \cup \{c^*\}$\\
+$d_{\text{best}}(u) \leftarrow \min\big(d_{\text{best}}(u),\, d(u, c^*)\big) \;\;\forall\, u$
+
+\vspace{0.15cm}
+
+\textbf{Complexity:} $O(k \cdot N^2)$\\
+\textbf{Guarantee:} $(1 - 1/e) \approx 63\%$ (submodular)
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\vspace{0.3cm}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    step/.style={draw, rounded corners=5pt, minimum width=2.8cm,
+                 minimum height=0.9cm, align=center, font=\scriptsize,
+                 line width=0.6pt},
+    arr/.style={->, thick, green!60!black},
+]
+\node[step, fill=gray!10] (s1) at (0, 4)
+    {\textbf{Initialise}\\$d_{\text{best}}(u) = d(u,T)$};
+\node[step, fill=green!12] (s2) at (0, 2.5)
+    {\textbf{Compute gain}\\for each candidate $c$};
+\node[step, fill=green!20] (s3) at (0, 1.0)
+    {\textbf{Select} $c^*$\\with max gain};
+\node[step, fill=orange!12] (s4) at (0, -0.5)
+    {\textbf{Update} $S$, $d_{\text{best}}$};
+\node[step, fill=blue!10] (s5) at (0, -2.0)
+    {\textbf{Output:} $S = \{s_1, \dots, s_k\}$};
+
+\draw[arr] (s1) -- (s2);
+\draw[arr] (s2) -- (s3);
+\draw[arr] (s3) -- (s4);
+\draw[arr] (s4) -- (s5) node[midway, right, font=\tiny] {after $k$ rounds};
+
+% Loop arrow
+\draw[arr, dashed, blue!50] (s4.east) -- ++(1, 0) |- (s2.east)
+    node[pos=0.25, right, font=\tiny, text=blue!60!black] {repeat};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 11 — LBR (with Before/After visual)
+%============================================================
+\begin{frame}[t]\frametitle{Component 2: Load-Balanced Routing (LBR)}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\textbf{\textcolor{red!70!black}{Before LBR}}\\[4pt]
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    nd/.style={draw, circle, minimum size=0.6cm, font=\tiny\bfseries, line width=0.5pt},
+    arr/.style={->, semithick},
+]
+\node[nd, fill=green!25] (s1) at (0, 2) {S1};
+\node[nd, fill=green!25] (s2) at (3, 2) {S2};
+\node[nd, fill=blue!15] (c1) at (-0.5, 0.5) {C1};
+\node[nd, fill=blue!15] (c2) at (0.5, 0.5) {C2};
+\node[nd, fill=blue!15] (c3) at (1.5, 0.5) {C3};
+\node[nd, fill=blue!15] (c4) at (3, 0.5) {C4};
+\draw[arr] (c1) -- (s1);
+\draw[arr] (c2) -- (s1);
+\draw[arr] (c3) -- (s1);
+\draw[arr] (c4) -- (s2);
+\node[font=\scriptsize, text=red!60!black] at (0, 2.7) {L=60 (overloaded!)};
+\node[font=\scriptsize, text=green!50!black] at (3, 2.7) {L=20};
+\node[font=\scriptsize] at (1.5, -0.2) {$\theta = 52$};
+\end{tikzpicture}
+}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\textbf{\textcolor{green!50!black}{After LBR}}\\[4pt]
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,
+    nd/.style={draw, circle, minimum size=0.6cm, font=\tiny\bfseries, line width=0.5pt},
+    arr/.style={->, semithick},
+]
+\node[nd, fill=green!25] (s1) at (0, 2) {S1};
+\node[nd, fill=green!25] (s2) at (3, 2) {S2};
+\node[nd, fill=blue!15] (c1) at (-0.5, 0.5) {C1};
+\node[nd, fill=blue!15] (c2) at (0.5, 0.5) {C2};
+\node[nd, fill=blue!15] (c3) at (1.5, 0.5) {C3};
+\node[nd, fill=blue!15] (c4) at (3, 0.5) {C4};
+\draw[arr, green!60!black] (c1) -- (s1);
+\draw[arr, green!60!black] (c2) -- (s1);
+\draw[arr, orange, thick, dashed] (c3) -- (s2);
+\draw[arr, green!60!black] (c4) -- (s2);
+\node[font=\scriptsize, text=green!50!black] at (0, 2.7) {L=40 (OK)};
+\node[font=\scriptsize, text=green!50!black] at (3, 2.7) {L=40 (OK)};
+\node[font=\scriptsize, text=orange!70!black] at (1.5, 1.5) {redirected!};
+\end{tikzpicture}
+}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\small
+\textbf{Dynamic threshold:}
+$\theta = \left\lfloor \dfrac{\sum_u r_{\text{total}}(u)}{k} \times 1.3 \right\rfloor$
+\quad(30\% above average load)
+
+\vspace{0.1cm}
+
+If $L(\text{route}(u)) > \theta$: redirect $u$ to next-nearest student with $L(s) \leq \theta$.
+\end{frame}
+
+
+%============================================================
+%  SLIDE 12 — PSA (with priority queue visual)
+%============================================================
+\begin{frame}[t]\frametitle{Component 3: Priority-Aware Scheduling (PSA)}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\small
+\begin{itemize}
+    \item Each student model runs a \textbf{min-heap priority queue}.
+
+    \vspace{0.15cm}
+
+    \item Requests served in \textbf{strict tier order}:
+    \[
+        \text{P1} \to \text{P2} \to \text{P3} \to \text{P4} \to \text{P5}
+    \]
+
+    \vspace{0.15cm}
+
+    \item \textbf{Guaranteed:}
+    \[
+        W_{\text{Dia}} < W_{\text{Plat}} < W_{\text{Gold}} < W_{\text{Sil}} < W_{\text{Free}}
+    \]
+
+    \vspace{0.15cm}
+
+    \item Processing rate: 500 KB/s
+    \item Implementation: Python \texttt{heapq}
+\end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+\centering
+\vspace{0.2cm}
+\includegraphics[width=\textwidth]{priority_scheduling_diagram.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Simulation Walkthrough}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE — ACF-SMP CALCULATION SCREENSHOT
+%============================================================
+\begin{frame}\frametitle{Walkthrough: ACF-SMP Greedy Rounds (N=20, k=6)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth, height=0.7\textheight, keepaspectratio]{acf_screenshot.png}
+\caption{ACF-SMP greedy selection: 6 rounds with demand-weighted gain.}
+\end{figure}
+\end{frame}
+
+
+%============================================================
+%  SLIDE — LBR CALCULATION SCREENSHOT
+%============================================================
+\begin{frame}\frametitle{Walkthrough: Load-Balanced Routing}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth, height=0.7\textheight, keepaspectratio]{lbr_screenshot.png}
+\caption{LBR: Before/after load redistribution ($\theta = 82$).}
+\end{figure}
+\end{frame}
+
+
+%============================================================
+%  SLIDE — PSA PRIORITY SCHEDULING SCREENSHOT
+%============================================================
+\begin{frame}\frametitle{Walkthrough: Priority-Aware Scheduling}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth, height=0.7\textheight, keepaspectratio]{psa_screenshot.png}
+\caption{PSA: Diamond served first, Free served last. Strict ordering maintained.}
+\end{figure}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experimental Setup}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 13 — EXPERIMENTAL SETUP
+%============================================================
+\begin{frame}\frametitle{Experimental Setup}
+\begin{table}[h!]
+\centering
+\caption{Experimental Parameters}
+\renewcommand{\arraystretch}{1.15}
+\scriptsize
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Network sizes $N$            & 20, 40, 60, 80 \\
+Student model counts $k$     & 3, 6, 9, 12 \\
+Total configurations         & 32 (16 $N{\times}k$ $\times$ 2 scenarios) \\
+Traffic split $\alpha$       & 0.8 \\
+Connection probability $p$   & $\min(0.5,\; 12/N)$ \\
+Link weight range            & $[1, 20]$ (random integer) \\
+Teacher node                 & Node 0 (fixed) \\
+Simulation runs per combo    & 50 (averaged) \\
+Load balance threshold       & $1.3 \times$ average load \\
+\hline
+\end{tabular}
+\end{table}
+
+\vspace{0.1cm}
+\small
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\textbf{Scenario 1 --- Fixed Load:}\\
+20 req/node, 4 per tier\\
+$w(u) \approx 60$ for all nodes
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{Scenario 2 --- Variable Load:}\\
+$[10, 20]$ req/node (random)\\
+$w(u)$ varies across nodes
+\end{column}
+\end{columns}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 14 — SCENARIO 1: COST
+%============================================================
+\begin{frame}\frametitle{Scenario 1: Fixed Load --- Cost Comparison}
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario1_cost_N20_avg.png}
+    \caption*{\scriptsize $N=20$ (50-run avg)}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario1_cost_N80_avg.png}
+    \caption*{\scriptsize $N=80$ (50-run avg)}
+\end{minipage}
+\caption{Scenario~1: PLBS-EN vs R-SMP cost (50-run average).}
+\end{figure}
+\textbf{Observation:} PLBS-EN consistently achieves lower cost. Cost decreases as $k$ increases.
+\end{frame}
+
+
+%============================================================
+%  SLIDE 15 — SCENARIO 1: PRIORITY
+%============================================================
+\begin{frame}\frametitle{Scenario 1: Priority Wait Times}
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario1_priority_N20_avg.png}
+    \caption*{\scriptsize $N=20$}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario1_priority_N80_avg.png}
+    \caption*{\scriptsize $N=80$}
+\end{minipage}
+\end{figure}
+\textbf{Observation:} Strict ordering $W(\text{Diamond}) < \cdots < W(\text{Free})$ maintained in all configs.
+\end{frame}
+
+
+%============================================================
+%  SLIDE 16 — SCENARIO 1: AVG WAIT
+%============================================================
+\begin{frame}\frametitle{Scenario 1: Average Wait Time Across All $N$}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{scenario1_avg_wait.png}
+\caption{Overall average wait time per tier ($N=20,40,60,80$ combined).}
+\end{figure}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 17 — SCENARIO 2: COST
+%============================================================
+\begin{frame}\frametitle{Scenario 2: Variable Load --- Cost Comparison}
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario2_cost_N20_avg.png}
+    \caption*{\scriptsize $N=20$ (50-run avg)}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario2_cost_N80_avg.png}
+    \caption*{\scriptsize $N=80$ (50-run avg)}
+\end{minipage}
+\end{figure}
+\textbf{Observation:} Variable load amplifies PLBS-EN's advantage --- up to $+19.6\%$ at $N{=}80$.
+\end{frame}
+
+
+%============================================================
+%  SLIDE 18 — SCENARIO 2: PRIORITY
+%============================================================
+\begin{frame}\frametitle{Scenario 2: Priority Wait Times}
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario2_priority_N20_avg.png}
+    \caption*{\scriptsize $N=20$}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{scenario2_priority_N80_avg.png}
+    \caption*{\scriptsize $N=80$}
+\end{minipage}
+\end{figure}
+\textbf{Observation:} At $N{=}80$, $k{=}3$: Diamond served \textbf{27.37s faster} than Free.
+\end{frame}
+
+
+%============================================================
+%  SLIDE 19 — SCENARIO 2: AVG WAIT
+%============================================================
+\begin{frame}\frametitle{Scenario 2: Average Wait Time Across All $N$}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{scenario2_avg_wait.png}
+\caption{Overall average wait time per tier ($N=20,40,60,80$ combined).}
+\end{figure}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 20 — CROSS-SCENARIO: COST IMPROVEMENT
+%============================================================
+\begin{frame}\frametitle{Cross-Scenario: Cost Improvement}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{compare_cost_improvement.png}
+\caption{Cost improvement (\%) of PLBS-EN over R-SMP: Scenario~1 vs Scenario~2.}
+\end{figure}
+\end{frame}
+
+
+%============================================================
+%  SLIDE 21 — CROSS-SCENARIO: PRIORITY COMPARISON
+%============================================================
+\begin{frame}\frametitle{Cross-Scenario: Priority Comparison}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{compare_priority_wait.png}
+\caption{Diamond (P1) vs Free (P5) wait time gap across all configurations.}
+\end{figure}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Key Findings}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 22 — KEY FINDINGS (with checkmarks)
+%============================================================
+\begin{frame}\frametitle{Key Findings}
+\small
+\begin{table}[h!]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\scriptsize
+\begin{tabular}{|c|l|l|}
+\hline
+\textbf{\#} & \textbf{Finding} & \textbf{Evidence} \\
+\hline
+\checkmark & Cost Reduction & 15--30\% improvement over R-SMP in all 32 configs \\
+\hline
+\checkmark & Scalability & Doubling $k$ reduces cost by 35--45\% \\
+\hline
+\checkmark & Load Balancing & $\theta = 1.3 \times \bar{L}$ prevents bottlenecks \\
+\hline
+\checkmark & Priority Fairness & $W_{\text{Dia}} < W_{\text{Plat}} < \cdots < W_{\text{Free}}$ always holds \\
+\hline
+\checkmark & Variable Load Advantage & Heterogeneous demand $\to$ stronger ACF-SMP signal \\
+\hline
+\checkmark & QoS Guarantee & Diamond served 27s faster than Free at $N{=}80$, $k{=}3$ \\
+\hline
+\end{tabular}
+\end{table}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusion}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 23 — CONCLUSION
+%============================================================
+\begin{frame}\frametitle{Conclusion}
+\begin{itemize}
+    \item Proposed \textbf{PLBS-EN} --- a unified framework integrating \textbf{placement}, \textbf{routing}, and \textbf{scheduling} for student model deployment in edge networks.
+
+    \vspace{0.15cm}
+
+    \item \textbf{ACF-SMP} greedy placement achieves 15--30\% cost reduction over random placement with $O(k \cdot N^2)$ complexity.
+
+    \vspace{0.15cm}
+
+    \item \textbf{LBR} prevents overloading via dynamic threshold-based rerouting.
+
+    \vspace{0.15cm}
+
+    \item \textbf{PSA} guarantees strict priority ordering across 5 tiers in all 32 configurations.
+
+    \vspace{0.15cm}
+
+    \item Validated across 32 configurations, each averaged over 50 runs.
+
+    \vspace{0.15cm}
+
+    \item \textbf{Published:} IEEE WCCCT 2025\\
+    \scriptsize (DOI: 10.1109/WCCCT65447.2025.11027982)
+\end{itemize}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Future Work}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE 24 — FUTURE WORK
+%============================================================
+\begin{frame}\frametitle{Future Work}
+\small
+\begin{enumerate}
+    \item \textbf{Dynamic Re-placement:} Periodically re-run ACF-SMP as node demand changes over time.
+
+    \vspace{0.1cm}
+
+    \item \textbf{Multi-Teacher Support:} Extend to networks with multiple teacher models for fault tolerance.
+
+    \vspace{0.1cm}
+
+    \item \textbf{Heterogeneous Students:} Support different student model sizes (accuracy--latency trade-off).
+
+    \vspace{0.1cm}
+
+    \item \textbf{Real-World Testbed:} Deploy on physical edge devices (Raspberry Pi, Jetson Nano) with real AI workloads.
+
+    \vspace{0.1cm}
+
+    \item \textbf{RL-based Online Placement:} Use reinforcement learning to adapt to time-varying demand without full re-computation.
+\end{enumerate}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{References}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%============================================================
+%  SLIDE — REFERENCES
+%============================================================
+\begin{frame}[t]\frametitle{References}
+\scriptsize
+\begin{enumerate}
+    \item Y.~Zeng et al., ``A Cost-Optimization Approach of Placing Student Models in Edge Networks,'' \textit{IEEE WCCCT}, 2025.
+    \item Edge LLM: ``Efficient LLM Inference at the Edge,'' \textit{IEEE Conf. Edge Computing}, 2024.
+    \item ``Collaborative Training Framework for Mobile Edge LLMs,'' \textit{IEEE Trans. Mobile Computing}, 2023.
+    \item ``LLM Active Reasoning for Edge Task Offloading,'' \textit{IEEE INFOCOM}, 2024.
+    \item ``LLM Integration into Microservice Placement,'' \textit{IEEE ICDCS}, 2024.
+    \item ``Priority-Aware Task Scheduling in Edge Computing,'' \textit{IEEE Access}, 2023.
+    \item ``Load Balancing for Deep Learning Inference in Edge Networks,'' \textit{ACM MobiCom}, 2022.
+\end{enumerate}
+\end{frame}
+
+
+%============================================================
+%  SLIDE — THANK YOU
+%============================================================
+\begin{frame}
+\vspace{35mm}
+\centering \Huge
+Thank You
+\end{frame}
+
+\end{document}

@@ -1,0 +1,425 @@
+
+\section{Experimental Setup}
+All experiments are implemented in Python 3 using the 
+\texttt{NetworkX} library for graph construction and shortest 
+path computation. No external hardware or GPU is required since 
+the simulation runs entirely on synthetic network data.
+\subsection{Network Configuration}
+The edge network is generated as an Erd\H{o}s--R\'{e}nyi random 
+graph with the parameters listed in Table~\ref{tab:expparams}. 
+All-pairs shortest path distances are pre-computed using 
+Dijkstra's algorithm. The teacher model is fixed at Node~0.
+\begin{table}[h!]
+\centering
+\caption{Experimental Parameters}
+\label{tab:expparams}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Network sizes $N$            & 20, 40, 60, 80 \\
+Student model counts $k$     & 3, 6, 9, 12 \\
+Total configurations         & 32 
+                               (16 N$\times$k $\times$ 2 scenarios)\\
+Traffic split $\alpha$       & 0.8 \\
+Connection probability $p$   & $\min(0.5,\; 12/N)$ \\
+Link weight range            & $[1,\; 20]$ (random integer) \\
+Teacher node                 & Node 0 (fixed) \\
+Random seed                  & 42 (for reproducibility) \\
+Simulation runs per combo    & 50 (for statistical stability) \\
+Load balance threshold       & $1.3 \times$ average load \\
+\hline
+\end{tabular}
+\end{table}
+\subsection{Request Scenarios}
+Two request scenarios are evaluated to capture different 
+real-world traffic conditions:
+\begin{itemize}
+    \item \textbf{Scenario 1 --- Fixed Load:} Each client node 
+    generates exactly 20 requests, evenly split across the 
+    five subscription tiers (4 requests per tier per node). 
+    This models a uniform, predictable traffic pattern. 
+    Node demand weights $w(u)$ are approximately equal for 
+    all nodes.
+    \item \textbf{Scenario 2 --- Variable Load:} Each client 
+    node generates a random number of requests in the range 
+    $[10, 20]$, distributed across the five tiers with any 
+    remainder assigned to higher-priority tiers first. This 
+    models a heterogeneous, real-world traffic environment 
+    where different nodes have different demand intensities.
+\end{itemize}
+\subsection{Baseline Algorithms}
+PLBS-EN (using ACF-SMP placement) is compared against two 
+baseline placement strategies:
+\begin{itemize}
+    \item \textbf{R-SMP (Random Placement):} Student models 
+    are placed at $k$ randomly selected nodes, without 
+    considering network topology or client demand. This 
+    serves as the weakest baseline.
+    \item \textbf{CPF-SMP (Compute-Power-First):} Student 
+    models are placed at nodes ranked by their computational 
+    power (degree centrality), without considering actual 
+    client request distribution.
+\end{itemize}
+\subsection{Evaluation Metrics}
+The following four metrics are used to evaluate PLBS-EN:
+\begin{enumerate}
+    \item \textbf{Total Expected Access Cost} $C(S)$: 
+    Measures the overall cost of routing all client 
+    requests to their assigned student or teacher model. 
+    Lower is better.
+    \item \textbf{Cost Improvement (\%)} over R-SMP: 
+    \[
+        \text{Improvement} = 
+        \frac{C_{\text{random}} - C_{\text{ACF-SMP}}}
+        {C_{\text{random}}} \times 100
+    \]
+    \item \textbf{Average Wait Time per Tier} $W(t)$: 
+    Measures scheduling fairness across the five 
+    subscription tiers.
+    \item \textbf{Priority Gain} $\Delta(t)$: 
+    Seconds faster Diamond (P1) is served compared 
+    to Free (P5).
+\end{enumerate}
+\subsection{Software Environment}
+\begin{table}[h!]
+\centering
+\caption{Software Environment}
+\label{tab:software}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Component} & \textbf{Details} \\
+\hline
+Language        & Python 3.10 \\
+Graph Library   & NetworkX 3.x \\
+Shortest Path   & Dijkstra's Algorithm (\texttt{nx.shortest\_path}) \\
+Priority Queue  & \texttt{heapq} (Python built-in min-heap) \\
+Simulation File & \texttt{simulation\_full.py} \\
+Output File     & \texttt{simulation\_output.txt} \\
+Platform        & Windows 11, CPU only \\
+\hline
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Results and Discussion}
+%======================================================================
+
+This section presents simulation results for PLBS-EN across 
+all 32 configurations (4 network sizes $\times$ 4 student counts 
+$\times$ 2 scenarios). Each configuration is averaged over 50 
+independent simulation runs for statistical stability. Results 
+are analysed under three aspects: cost optimisation, priority 
+scheduling, and cross-scenario comparison.
+
+%-------------------------------------------------------------
+\subsection{Scenario 1: Fixed Request Load --- Cost Analysis}
+%-------------------------------------------------------------
+In Scenario~1, each node generates exactly 20 requests evenly
+split across all five subscription tiers (4 requests per tier).
+This creates a uniform workload where all node demand weights
+$w(u) \approx 60$. Figures~\ref{fig:s1cn20}--\ref{fig:s1cn80}
+compare the average expected access cost of PLBS-EN (Proposed)
+against R-SMP (Random) for network sizes $N=20, 40, 60, 80$,
+averaged over 50 independent simulation runs.
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_cost_N20_avg.png}
+    \caption{Scenario~1 average cost comparison ($N=20$)}
+    \label{fig:s1cn20}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_cost_N40_avg.png}
+    \caption{Scenario~1 average cost comparison ($N=40$)}
+    \label{fig:s1cn40}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_cost_N60_avg.png}
+    \caption{Scenario~1 average cost comparison ($N=60$)}
+    \label{fig:s1cn60}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_cost_N80_avg.png}
+    \caption{Scenario~1 average cost comparison ($N=80$)}
+    \label{fig:s1cn80}
+\end{minipage}
+\end{figure}
+
+\noindent\textbf{Observation:} PLBS-EN consistently achieves
+lower expected access cost than R-SMP across all values of $N$
+and $k$. The cost decreases monotonically as $k$ increases,
+confirming that deploying more student models reduces the
+average client-to-model distance. At $N=80$, $k=12$, PLBS-EN
+achieves its largest absolute cost reduction because the
+greedy placement can exploit the rich topology to position
+students optimally near high-demand clusters.
+
+%-------------------------------------------------------------
+\subsection{Scenario 1 --- Priority Wait Time Analysis}
+%-------------------------------------------------------------
+Figures~\ref{fig:s1pn20}--\ref{fig:s1pn80} show the average
+wait time per subscription tier for all network sizes in
+Scenario~1, averaged over 50 independent runs.
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_priority_N20_avg.png}
+    \caption{Scenario~1 average priority wait times ($N=20$)}
+    \label{fig:s1pn20}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_priority_N40_avg.png}
+    \caption{Scenario~1 average priority wait times ($N=40$)}
+    \label{fig:s1pn40}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_priority_N60_avg.png}
+    \caption{Scenario~1 average priority wait times ($N=60$)}
+    \label{fig:s1pn60}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario1_priority_N80_avg.png}
+    \caption{Scenario~1 average priority wait times ($N=80$)}
+    \label{fig:s1pn80}
+\end{minipage}
+\end{figure}
+
+\noindent\textbf{Observation:} The strict priority ordering
+$W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold})
+< W(\text{Silver}) < W(\text{Free})$ is maintained in all
+configurations without exception. The gap between Diamond
+(P1) and Free (P5) widens at $N=80$ due to heavier
+per-model queue loads, demonstrating stronger QoS enforcement
+under stress.
+
+%-------------------------------------------------------------
+\subsection{Scenario 1 --- Average Wait Time Across All Network Sizes}
+%-------------------------------------------------------------
+Figure~\ref{fig:s1avgwait} presents the overall average wait time 
+per subscription tier across all network sizes ($N=20,40,60,80$) 
+in Scenario~1.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\textwidth]{images/scenario1_avg_wait.png}
+\caption{Scenario~1: Overall average wait time per subscription tier
+across all network sizes ($N=20,40,60,80$) as a function of $k$.}
+\label{fig:s1avgwait}
+\end{figure}
+
+\noindent\textbf{Observation:} Across all network sizes, the
+average wait time drops as $k$ increases because more student
+models distribute the processing load. Diamond (P1) subscribers
+consistently experience the shortest wait time, while Free (P5)
+subscribers absorb the highest queue delay.
+
+%-------------------------------------------------------------
+\subsection{Scenario 2: Variable Request Load --- Cost Analysis}
+%-------------------------------------------------------------
+In Scenario~2, each node generates a random number of requests
+in $[10, 20]$, creating heterogeneous load conditions where
+node demand weights $w(u)$ vary across the network.
+Figures~\ref{fig:s2cn20}--\ref{fig:s2cn80} compare the average
+expected access cost under variable load, averaged over 50 runs.
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_cost_N20_avg.png}
+    \caption{Scenario~2 average cost comparison ($N=20$)}
+    \label{fig:s2cn20}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_cost_N40_avg.png}
+    \caption{Scenario~2 average cost comparison ($N=40$)}
+    \label{fig:s2cn40}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_cost_N60_avg.png}
+    \caption{Scenario~2 average cost comparison ($N=60$)}
+    \label{fig:s2cn60}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_cost_N80_avg.png}
+    \caption{Scenario~2 average cost comparison ($N=80$)}
+    \label{fig:s2cn80}
+\end{minipage}
+\end{figure}
+
+\noindent\textbf{Observation:} Variable load amplifies the
+advantage of PLBS-EN. When node demands are heterogeneous,
+ACF-SMP exploits unequal demand weights $w(u)$ to pull student
+models toward high-traffic, high-priority nodes. This produces
+a stronger cost reduction compared to Scenario~1. At $N=80$,
+the greedy placement achieves up to $\mathbf{+19.6\%}$
+improvement over R-SMP at $k=6$.
+
+%-------------------------------------------------------------
+\subsection{Scenario 2 --- Priority Wait Time Analysis}
+%-------------------------------------------------------------
+Figures~\ref{fig:s2pn20}--\ref{fig:s2pn80} show the average
+wait time per subscription tier for all network sizes in
+Scenario~2, averaged over 50 independent runs.
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_priority_N20_avg.png}
+    \caption{Scenario~2 average priority wait times ($N=20$)}
+    \label{fig:s2pn20}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_priority_N40_avg.png}
+    \caption{Scenario~2 average priority wait times ($N=40$)}
+    \label{fig:s2pn40}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_priority_N60_avg.png}
+    \caption{Scenario~2 average priority wait times ($N=60$)}
+    \label{fig:s2pn60}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{images/scenario2_priority_N80_avg.png}
+    \caption{Scenario~2 average priority wait times ($N=80$)}
+    \label{fig:s2pn80}
+\end{minipage}
+\end{figure}
+
+\noindent\textbf{Observation:} At $N=80$, $k=3$, Diamond
+subscribers are served up to \textbf{27.37 seconds} faster
+than Free subscribers, confirming strong QoS enforcement by
+the PSA module even under heavy, heterogeneous load. As $k$
+increases to 12, the gap narrows because the per-model queue
+size decreases, reducing the absolute waiting penalty for all
+tiers.
+
+%-------------------------------------------------------------
+\subsection{Scenario 2 --- Average Wait Time Across All Network Sizes}
+%-------------------------------------------------------------
+Figure~\ref{fig:s2avgwait} presents the overall average wait time 
+per subscription tier across all network sizes ($N=20,40,60,80$) 
+in Scenario~2.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\textwidth]{images/scenario2_avg_wait.png}
+\caption{Scenario~2: Overall average wait time per subscription tier
+across all network sizes ($N=20,40,60,80$) as a function of $k$.}
+\label{fig:s2avgwait}
+\end{figure}
+
+\noindent\textbf{Observation:} Variable load results in
+slightly lower absolute wait times compared to Scenario~1
+because the average request count per node is lower
+($\approx 15$ vs fixed 20). However, the priority ordering
+$W(\text{Diamond}) < \cdots < W(\text{Free})$ is strictly
+preserved, confirming that PSA operates correctly under
+heterogeneous demand.
+
+%-------------------------------------------------------------
+\subsection{Cross-Scenario Comparison}
+%-------------------------------------------------------------
+To provide a holistic view, Figures~\ref{fig:cmpimprove}
+and~\ref{fig:cmppriority} compare PLBS-EN performance
+between both scenarios across all configurations.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\textwidth]{images/compare_cost_improvement.png}
+\caption{Cost improvement (\%) of PLBS-EN over R-SMP:
+Scenario~1 (fixed load) vs Scenario~2 (variable load)
+across all $N$ and $k$ values.}
+\label{fig:cmpimprove}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\textwidth]{images/compare_priority_wait.png}
+\caption{Priority wait time comparison between Scenario~1
+and Scenario~2: Diamond~(P1) vs Free~(P5) across all
+configurations.}
+\label{fig:cmppriority}
+\end{figure}
+
+%-------------------------------------------------------------
+\subsection{Summary of Key Findings}
+%-------------------------------------------------------------
+\noindent\textbf{Key Findings:}
+\begin{enumerate}
+    \item \textbf{Cost Reduction:} PLBS-EN outperforms R-SMP
+    in all 32 configurations. The average improvement ranges
+    from $\approx 15\%$ to $\approx 30\%$ across both
+    scenarios. Variable load (Scenario~2) yields slightly
+    higher improvement because heterogeneous demand weights
+    give ACF-SMP a stronger optimisation signal.
+
+    \item \textbf{Scalability:} As $k$ increases from 3 to
+    12, the total expected access cost decreases by
+    approximately 35--45\% in all network sizes. This
+    confirms that the greedy placement strategy scales
+    correctly with the number of available student models.
+
+    \item \textbf{Load Balancing:} The dynamic threshold
+    $\theta = 1.3 \times \bar{L}$ effectively prevents any
+    single student model from becoming overloaded. Larger
+    networks ($N=60, 80$) with small $k$ values trigger
+    more rerouting events, demonstrating the LBR module's
+    adaptive response to congestion.
+
+    \item \textbf{Priority Fairness:} The strict ordering
+    $W(\text{Diamond}) < W(\text{Platinum}) < W(\text{Gold})
+    < W(\text{Silver}) < W(\text{Free})$ is maintained
+    \emph{without exception} across all 32 configurations
+    and both scenarios. This validates the correctness of
+    the PSA priority queue implementation.
+
+    \item \textbf{Scenario Comparison:} Scenario~1 (uniform
+    load) provides a controlled baseline showing that
+    PLBS-EN works even when all nodes have identical demand.
+    Scenario~2 (variable load) demonstrates the real-world
+    applicability of demand-weighted placement, where
+    ACF-SMP pulls student models toward high-traffic nodes.
+
+    \item \textbf{QoS Guarantee:} In the most demanding
+    configuration ($N=80$, $k=3$), Diamond-tier requests
+    are served up to 27 seconds faster than Free-tier
+    requests, confirming that the system enforces strong
+    quality-of-service differentiation.
+\end{enumerate}
